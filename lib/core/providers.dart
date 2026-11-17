@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/models/app_notification.dart';
 import '../data/models/feedback.dart';
 import '../data/models/paging.dart';
 import '../data/models/patient.dart';
@@ -165,12 +166,124 @@ class HistoryListController extends AsyncNotifier<HistoryPage> {
 final historyListProvider = AsyncNotifierProvider.autoDispose
     .family<HistoryListController, HistoryPage, SessionQuery>(HistoryListController.new);
 
+// ---------- Trung tâm thông báo ----------
+
+/// Số thông báo chưa đọc cho huy hiệu chuông (chỉ một con số, không tải danh sách).
+final unreadNotificationCountProvider = FutureProvider<int>(
+  (ref) => ref.watch(repositoryProvider).getUnreadNotificationCount(),
+);
+
+class NotificationPage {
+  const NotificationPage({
+    required this.items,
+    this.nextCursor,
+    this.loadingMore = false,
+    this.loadMoreError,
+  });
+
+  final List<AppNotification> items;
+  final String? nextCursor;
+  final bool loadingMore;
+  final String? loadMoreError;
+
+  bool get hasMore => nextCursor != null;
+
+  NotificationPage copyWith({
+    List<AppNotification>? items,
+    bool? loadingMore,
+    String? loadMoreError,
+  }) =>
+      NotificationPage(
+        items: items ?? this.items,
+        nextCursor: nextCursor,
+        loadingMore: loadingMore ?? this.loadingMore,
+        loadMoreError: loadMoreError,
+      );
+}
+
+/// Danh sách thông báo tải dần theo con trỏ. Tham số: chỉ lấy chưa đọc hay không.
+class NotificationListController extends AsyncNotifier<NotificationPage> {
+  NotificationListController(this.unreadOnly);
+  final bool unreadOnly;
+  static const pageSize = 20;
+
+  PhysioRepository get _repo => ref.read(repositoryProvider);
+
+  @override
+  Future<NotificationPage> build() async {
+    final r = await ref
+        .watch(repositoryProvider)
+        .getNotifications(pageSize: pageSize, unreadOnly: unreadOnly);
+    return NotificationPage(items: r.items, nextCursor: r.nextCursor);
+  }
+
+  Future<void> loadMore() async {
+    final cur = state.value;
+    if (cur == null || cur.loadingMore || !cur.hasMore) return;
+    state = AsyncData(cur.copyWith(loadingMore: true));
+    try {
+      final r = await _repo.getNotifications(
+          cursor: cur.nextCursor, pageSize: pageSize, unreadOnly: unreadOnly);
+      if (!ref.mounted) return;
+      final seen = {for (final n in cur.items) n.id};
+      state = AsyncData(NotificationPage(
+        items: [...cur.items, ...r.items.where((n) => seen.add(n.id))],
+        nextCursor: r.nextCursor,
+      ));
+    } catch (e) {
+      if (!ref.mounted) return;
+      state = AsyncData(cur.copyWith(loadingMore: false, loadMoreError: '$e'));
+    }
+  }
+
+  /// Đánh dấu đã đọc: cập nhật giao diện ngay, lỗi thì hoàn tác.
+  Future<void> markRead(String id) async {
+    final cur = state.value;
+    final target = cur?.items.where((n) => n.id == id).firstOrNull;
+    if (cur == null || target == null || target.read) return;
+    state = AsyncData(cur.copyWith(
+        items: [for (final n in cur.items) n.id == id ? n.markRead() : n]));
+    try {
+      await _repo.markNotificationRead(id);
+    } catch (_) {
+      if (ref.mounted) state = AsyncData(cur);
+      rethrow;
+    } finally {
+      ref.invalidate(unreadNotificationCountProvider);
+    }
+  }
+
+  Future<void> markAllRead() async {
+    final cur = state.value;
+    if (cur == null) return;
+    state = AsyncData(cur.copyWith(items: [for (final n in cur.items) n.markRead()]));
+    try {
+      await _repo.markAllNotificationsRead();
+    } catch (_) {
+      if (ref.mounted) state = AsyncData(cur);
+      rethrow;
+    } finally {
+      ref.invalidate(unreadNotificationCountProvider);
+    }
+  }
+}
+
+final notificationListProvider = AsyncNotifierProvider.autoDispose
+    .family<NotificationListController, NotificationPage, bool>(NotificationListController.new);
+
+/// Làm mới chuông + danh sách thông báo (khi mở lại app, có thông báo mới...).
+void refreshNotifications(WidgetRef ref) {
+  ref.invalidate(unreadNotificationCountProvider);
+  ref.invalidate(notificationListProvider);
+}
+
 /// Gọi sau khi có buổi tập mới để mọi màn hình tải lại.
 void invalidateSessionData(WidgetRef ref) {
   ref.invalidate(sessionsInRangeProvider);
   ref.invalidate(progressSummaryProvider);
   ref.invalidate(historyListProvider);
   ref.invalidate(sessionMonthsProvider);
+  refreshNotifications(ref); // server sinh thông báo kết quả buổi tập
 }
 
 final feedbackProvider = FutureProvider<List<DoctorFeedback>>(

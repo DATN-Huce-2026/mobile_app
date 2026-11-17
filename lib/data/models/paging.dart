@@ -16,23 +16,30 @@ class PagedResult<T> {
 }
 
 /// Con trỏ = thời điểm + id của bản ghi cuối trang (id để phân định khi trùng giờ).
-class SessionCursor {
-  const SessionCursor(this.startedAt, this.id);
-  final DateTime startedAt;
+/// Dùng chung cho mọi danh sách sắp xếp mới → cũ (buổi tập, thông báo).
+class TimeCursor {
+  const TimeCursor(this.at, this.id);
+  final DateTime at;
   final String id;
 
-  String encode() => '${startedAt.toIso8601String()}|$id';
+  String encode() => '${at.toIso8601String()}|$id';
 
-  static SessionCursor? decode(String? s) {
+  static TimeCursor? decode(String? s) {
     if (s == null) return null;
     final i = s.lastIndexOf('|');
-    return SessionCursor(DateTime.parse(s.substring(0, i)), s.substring(i + 1));
+    return TimeCursor(DateTime.parse(s.substring(0, i)), s.substring(i + 1));
   }
 
-  /// [s] nằm sau con trỏ theo thứ tự mới → cũ.
-  bool isAfter(SessionResult s) {
-    final c = s.startedAt.compareTo(startedAt);
-    return c < 0 || (c == 0 && s.id.compareTo(id) < 0);
+  /// Bản ghi ([time], [itemId]) nằm sau con trỏ theo thứ tự mới → cũ.
+  bool precedes(DateTime time, String itemId) {
+    final c = time.compareTo(at);
+    return c < 0 || (c == 0 && itemId.compareTo(id) < 0);
+  }
+
+  /// So sánh mới → cũ, trùng giờ thì theo id (cùng thứ tự với con trỏ).
+  static int newestFirst(DateTime aTime, String aId, DateTime bTime, String bId) {
+    final c = bTime.compareTo(aTime);
+    return c != 0 ? c : bId.compareTo(aId);
   }
 }
 

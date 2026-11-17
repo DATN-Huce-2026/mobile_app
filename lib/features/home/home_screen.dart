@@ -18,6 +18,7 @@ class HomeScreen extends ConsumerWidget {
     ref.invalidate(planProvider);
     ref.invalidate(sessionsInRangeProvider);
     ref.invalidate(feedbackProvider);
+    ref.invalidate(unreadNotificationCountProvider);
     await ref.read(planProvider.future);
   }
 
@@ -32,6 +33,8 @@ class HomeScreen extends ConsumerWidget {
             .value ??
         const <SessionResult>[];
     final unread = (ref.watch(feedbackProvider).value ?? []).where((f) => !f.read).length;
+    // Chuông: tổng thông báo chưa đọc từ mọi nguồn
+    final unreadNotif = ref.watch(unreadNotificationCountProvider).value ?? 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -43,11 +46,11 @@ class HomeScreen extends ConsumerWidget {
         ]),
         actions: [
           IconButton(
-            tooltip: 'Nhận xét của bác sĩ',
-            onPressed: () => context.push('/feedback'),
+            tooltip: 'Thông báo',
+            onPressed: () => context.push('/notifications'),
             icon: Badge(
-              isLabelVisible: unread > 0,
-              label: Text('$unread'),
+              isLabelVisible: unreadNotif > 0,
+              label: Text(unreadNotif > 99 ? '99+' : '$unreadNotif'),
               child: const Icon(Icons.notifications_outlined),
             ),
           ),

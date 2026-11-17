@@ -1,3 +1,4 @@
+import '../models/app_notification.dart';
 import '../models/feedback.dart';
 import '../models/paging.dart';
 import '../models/patient.dart';
@@ -40,6 +41,18 @@ abstract class PhysioRepository {
 
   /// Gửi kết quả buổi tập + chuỗi khung xương; server trả về kèm đánh giá AI.
   Future<SessionResult> submitSession(SessionResult session, PoseRecording? recording);
+
+  /// Trung tâm thông báo: mới nhất trước, phân trang theo con trỏ.
+  Future<PagedResult<AppNotification>> getNotifications({
+    String? cursor,
+    int pageSize = 20,
+    bool unreadOnly = false,
+  });
+
+  /// Chỉ trả một con số cho huy hiệu chuông, không tải danh sách.
+  Future<int> getUnreadNotificationCount();
+  Future<void> markNotificationRead(String id);
+  Future<void> markAllNotificationsRead();
 
   Future<List<DoctorFeedback>> getFeedback();
   Future<void> markFeedbackRead(String id);

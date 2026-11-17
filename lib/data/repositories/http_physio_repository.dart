@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/storage/token_storage.dart';
+import '../models/app_notification.dart';
 import '../models/feedback.dart';
 import '../models/paging.dart';
 import '../models/patient.dart';
@@ -153,6 +154,39 @@ class HttpPhysioRepository implements PhysioRepository {
         });
         return SessionResult.fromJson(r.data);
       });
+
+  @override
+  Future<PagedResult<AppNotification>> getNotifications({
+    String? cursor,
+    int pageSize = 20,
+    bool unreadOnly = false,
+  }) =>
+      _call(() async {
+        final r = await _dio.get('/patients/me/notifications', queryParameters: {
+          'cursor': ?cursor,
+          'limit': pageSize,
+          if (unreadOnly) 'unread': true,
+        });
+        return PagedResult(
+          items: (r.data['items'] as List).map((e) => AppNotification.fromJson(e)).toList(),
+          total: (r.data['total'] as num).toInt(),
+          nextCursor: r.data['next_cursor'] as String?,
+        );
+      });
+
+  @override
+  Future<int> getUnreadNotificationCount() => _call(() async {
+        final r = await _dio.get('/patients/me/notifications/unread-count');
+        return (r.data['count'] as num).toInt();
+      });
+
+  @override
+  Future<void> markNotificationRead(String id) =>
+      _call(() => _dio.post('/patients/me/notifications/$id/read'));
+
+  @override
+  Future<void> markAllNotificationsRead() =>
+      _call(() => _dio.post('/patients/me/notifications/read-all'));
 
   @override
   Future<List<DoctorFeedback>> getFeedback() => _call(() async {

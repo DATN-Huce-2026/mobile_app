@@ -10,6 +10,7 @@ import '../../features/exercises/schedule_screen.dart';
 import '../../features/feedback/feedback_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/home/main_shell.dart';
+import '../../features/notifications/notifications_screen.dart';
 import '../../features/history/history_screen.dart';
 import '../../features/history/session_result_screen.dart';
 import '../../features/profile/health_profile_screen.dart';
@@ -71,6 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: '/feedback', builder: (_, _) => const FeedbackScreen()),
+      GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: '/health-profile', builder: (_, _) => const HealthProfileScreen()),
       GoRoute(path: '/profile/overview', builder: (_, _) => const ProfileOverviewScreen()),
     ],

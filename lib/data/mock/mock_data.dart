@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../../core/utils/formatters.dart';
+import '../models/app_notification.dart';
 import '../models/exercise.dart';
 import '../models/feedback.dart';
 import '../models/patient.dart';
@@ -310,4 +312,91 @@ class MockData {
 
   static double scoreOf(int target, int completed, int correct) =>
       _score(target, completed, correct);
+
+  static List<AppNotification>? _notificationsCache;
+
+  /// Thông báo mẫu từ mọi nguồn, gắn với dữ liệu mock (nhận xét, buổi tập gần đây).
+  /// Thông báo cũ hơn 3 ngày coi như đã đọc.
+  static List<AppNotification> notifications() =>
+      _notificationsCache ??= _generateNotifications();
+
+  static List<AppNotification> _generateNotifications() {
+    final now = DateTime.now();
+    final list = <AppNotification>[];
+    void add(NotificationType type, String title, String body, DateTime at, String? route) {
+      // Không để thông báo mẫu nằm ở tương lai (vd. nhắc 07:30 khi chưa tới 07:30)
+      final time = at.isAfter(now) ? now.subtract(Duration(minutes: list.length + 1)) : at;
+      list.add(AppNotification(
+        id: 'n${list.length + 1}',
+        type: type,
+        title: title,
+        body: body,
+        createdAt: time,
+        read: now.difference(time).inDays >= 3,
+        route: route,
+      ));
+    }
+
+    // Từ bác sĩ: lấy đúng các nhận xét mẫu
+    for (final f in feedback()) {
+      add(
+        switch (f.type) {
+          FeedbackType.comment => NotificationType.doctorComment,
+          FeedbackType.planUpdate => NotificationType.planUpdate,
+          FeedbackType.conclusion => NotificationType.conclusion,
+        },
+        '${f.doctorName}: ${f.title}',
+        f.content,
+        f.createdAt,
+        f.type == FeedbackType.planUpdate ? '/schedule' : '/feedback',
+      );
+    }
+
+    // Kết quả phân tích AI cho các buổi tập gần đây
+    for (final s in sessions().take(24)) {
+      add(
+        NotificationType.aiResult,
+        'Đã có kết quả phân tích buổi tập',
+        '${s.exerciseName}: ${s.score.toStringAsFixed(0)} điểm, '
+            '${s.correctReps}/${s.targetReps} rep đúng chuẩn.',
+        s.startedAt.add(const Duration(minutes: 2)),
+        '/session/${s.id}',
+      );
+    }
+
+    // Nhắc nhở / bỏ lỡ lịch
+    for (var d = 1; d <= 9; d += 4) {
+      add(
+        NotificationType.reminder,
+        'Bạn còn bài tập chưa hoàn thành',
+        'Hôm ${d == 1 ? 'qua' : fmtShortDate(now.subtract(Duration(days: d)))} '
+            'bạn chưa tập đủ bài theo lộ trình. Hãy cố gắng duy trì đều đặn nhé!',
+        DateTime(now.year, now.month, now.day - d + 1, 7, 30),
+        '/home',
+      );
+    }
+
+    add(
+      NotificationType.painReport,
+      'Bác sĩ đã xem báo cáo đau của bạn',
+      'BS. Trần Thị Minh đã xem lần dừng do đau và giảm biên độ bài Kéo giãn bên.',
+      now.subtract(const Duration(days: 10, hours: 3)),
+      '/feedback',
+    );
+    add(
+      NotificationType.system,
+      'Chào mừng bạn đến với PhysioCare',
+      'Tài khoản của bạn đã được bác sĩ khởi tạo. Hãy cập nhật hồ sơ sức khỏe trước buổi tập đầu tiên.',
+      now.subtract(const Duration(days: 42)),
+      '/health-profile',
+    );
+    add(
+      NotificationType.system,
+      'Cập nhật hồ sơ sức khỏe định kỳ',
+      'Đã 2 tuần kể từ lần cập nhật gần nhất. Hãy cho bác sĩ biết mức đau hiện tại của bạn.',
+      now.subtract(const Duration(hours: 5)),
+      '/health-profile',
+    );
+    return list;
+  }
 }

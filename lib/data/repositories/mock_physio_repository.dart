@@ -6,8 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/utils/formatters.dart';
 import '../mock/mock_data.dart';
-import '../models/paging.dart';
+import '../models/app_notification.dart';
 import '../models/feedback.dart';
+import '../models/paging.dart';
 import '../models/patient.dart';
 import '../models/plan.dart';
 import '../models/session.dart';
@@ -110,10 +111,7 @@ class MockPhysioRepository implements PhysioRepository {
     final seed = seedSessions ?? MockData.sessions();
     final all = [...await _localSessions(), ...seed].where(q.matches).toList();
     // Mới → cũ, trùng giờ thì theo id: cùng thứ tự với con trỏ
-    all.sort((a, b) {
-      final c = b.startedAt.compareTo(a.startedAt);
-      return c != 0 ? c : b.id.compareTo(a.id);
-    });
+    all.sort((a, b) => TimeCursor.newestFirst(a.startedAt, a.id, b.startedAt, b.id));
     return all;
   }
 
@@ -126,14 +124,15 @@ class MockPhysioRepository implements PhysioRepository {
   }) async {
     await _delay();
     final all = await _all(query);
-    final after = SessionCursor.decode(cursor);
-    final rest = after == null ? all : all.where(after.isAfter).toList();
+    final after = TimeCursor.decode(cursor);
+    final rest =
+        after == null ? all : all.where((s) => after.precedes(s.startedAt, s.id)).toList();
     final items = rest.take(pageSize).map((s) => s.toListItem()).toList();
     final more = rest.length > pageSize;
     return PagedResult(
       items: items,
       total: all.length,
-      nextCursor: more ? SessionCursor(items.last.startedAt, items.last.id).encode() : null,
+      nextCursor: more ? TimeCursor(items.last.startedAt, items.last.id).encode() : null,
     );
   }
 
@@ -216,7 +215,99 @@ class MockPhysioRepository implements PhysioRepository {
     final list = prefs.getStringList(_kSessions) ?? [];
     list.insert(0, jsonEncode(saved.toJson()));
     await prefs.setStringList(_kSessions, list);
+
+    // Giả lập server bắn thông báo sau khi nhận buổi tập
+    final now = DateTime.now();
+    if (saved.status == SessionStatus.painStopped) {
+      await _pushNotification(AppNotification(
+        id: 'ln_pain_${saved.id}',
+        type: NotificationType.painReport,
+        title: 'Đã gửi báo cáo đau tới bác sĩ',
+        body: '${saved.exerciseName}: mức đau ${saved.painEvent?.painLevel ?? '-'}/10. '
+            'Bác sĩ sẽ xem và điều chỉnh bài tập nếu cần.',
+        createdAt: now,
+        route: '/session/${saved.id}',
+      ));
+    }
+    await _pushNotification(AppNotification(
+      id: 'ln_ai_${saved.id}',
+      type: NotificationType.aiResult,
+      title: 'Đã có kết quả buổi tập',
+      body: '${saved.exerciseName}: ${saved.score.toStringAsFixed(0)} điểm, '
+          '${saved.correctReps}/${saved.targetReps} rep đúng chuẩn.',
+      createdAt: now.add(const Duration(milliseconds: 1)),
+      route: '/session/${saved.id}',
+    ));
     return saved;
+  }
+
+  // ---------- Thông báo ----------
+  static const _kNotifLocal = 'mock_notifs_local';
+  static const _kNotifRead = 'mock_notif_read';
+  static const _kNotifReadAllAt = 'mock_notif_read_all_at';
+
+  Future<void> _pushNotification(AppNotification n) async {
+    final prefs = await _prefs;
+    await prefs.setStringList(
+        _kNotifLocal, [jsonEncode(n.toJson()), ...prefs.getStringList(_kNotifLocal) ?? []]);
+  }
+
+  /// Toàn bộ thông báo (mẫu + phát sinh), áp trạng thái đã đọc, mới nhất trước.
+  Future<List<AppNotification>> _allNotifications() async {
+    final prefs = await _prefs;
+    final readIds = (prefs.getStringList(_kNotifRead) ?? []).toSet();
+    final readAllAt = DateTime.tryParse(prefs.getString(_kNotifReadAllAt) ?? '');
+    final local = (prefs.getStringList(_kNotifLocal) ?? [])
+        .map((e) => AppNotification.fromJson(jsonDecode(e)));
+    final all = [
+      for (final n in [...local, ...MockData.notifications()])
+        (n.read ||
+                readIds.contains(n.id) ||
+                (readAllAt != null && !n.createdAt.isAfter(readAllAt)))
+            ? n.markRead()
+            : n,
+    ];
+    all.sort((a, b) => TimeCursor.newestFirst(a.createdAt, a.id, b.createdAt, b.id));
+    return all;
+  }
+
+  @override
+  Future<PagedResult<AppNotification>> getNotifications({
+    String? cursor,
+    int pageSize = 20,
+    bool unreadOnly = false,
+  }) async {
+    await _delay();
+    final all = (await _allNotifications()).where((n) => !unreadOnly || !n.read).toList();
+    final after = TimeCursor.decode(cursor);
+    final rest =
+        after == null ? all : all.where((n) => after.precedes(n.createdAt, n.id)).toList();
+    final items = rest.take(pageSize).toList();
+    return PagedResult(
+      items: items,
+      total: all.length,
+      nextCursor: rest.length > pageSize
+          ? TimeCursor(items.last.createdAt, items.last.id).encode()
+          : null,
+    );
+  }
+
+  @override
+  Future<int> getUnreadNotificationCount() async =>
+      (await _allNotifications()).where((n) => !n.read).length;
+
+  @override
+  Future<void> markNotificationRead(String id) async {
+    final prefs = await _prefs;
+    final ids = prefs.getStringList(_kNotifRead) ?? [];
+    if (!ids.contains(id)) await prefs.setStringList(_kNotifRead, [...ids, id]);
+  }
+
+  /// Ghi mốc thời gian thay vì từng id: thông báo đến sau mốc vẫn là chưa đọc.
+  @override
+  Future<void> markAllNotificationsRead() async {
+    await _delay();
+    await (await _prefs).setString(_kNotifReadAllAt, DateTime.now().toIso8601String());
   }
 
   @override
