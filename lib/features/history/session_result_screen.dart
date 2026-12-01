@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,19 +9,48 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/session.dart';
 import '../../shared/widgets.dart';
+import '../exercises/video_player_view.dart';
 
-final _sessionProvider = FutureProvider.family<SessionResult, String>(
-  (ref, id) => ref.watch(repositoryProvider).getSession(id),
-);
-
-/// Kết quả chi tiết một buổi tập.
-class SessionResultScreen extends ConsumerWidget {
+/// Kết quả một buổi tập (GET /api/sessions/{id}). Buổi tập video đang chấm thì
+/// tự hỏi lại server mỗi 2 giây cho tới khi xong.
+class SessionResultScreen extends ConsumerStatefulWidget {
   const SessionResultScreen({super.key, required this.sessionId, this.initial});
-  final String sessionId;
-  final SessionResult? initial;
+  final int sessionId;
+  final WorkoutSession? initial;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SessionResultScreen> createState() => _SessionResultScreenState();
+}
+
+class _SessionResultScreenState extends ConsumerState<SessionResultScreen> {
+  Timer? _poll;
+  DateTime? _pollStarted;
+  static const _pollEvery = Duration(seconds: 2);
+  static const _pollTimeout = Duration(seconds: 90);
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  void _schedulePoll(WorkoutSession s) {
+    if (s.isFinal || _poll != null) return;
+    _pollStarted ??= DateTime.now();
+    if (DateTime.now().difference(_pollStarted!) > _pollTimeout) return;
+    _poll = Timer(_pollEvery, () {
+      _poll = null;
+      if (!mounted) return;
+      ref.invalidate(sessionDetailProvider(widget.sessionId));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = ref.watch(sessionDetailProvider(widget.sessionId));
+    // Hiện ngay dữ liệu vừa có (từ màn tập / upload) trong lúc tải bản đầy đủ
+    final session = detail.value ?? widget.initial;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kết quả buổi tập'),
@@ -28,74 +59,153 @@ class SessionResultScreen extends ConsumerWidget {
           onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
         ),
       ),
-      body: initial != null
-          ? _Body(s: initial!)
-          : AsyncView<SessionResult>(
-              value: ref.watch(_sessionProvider(sessionId)),
-              onRetry: () => ref.invalidate(_sessionProvider(sessionId)),
-              data: (s) => _Body(s: s),
+      body: session == null
+          ? AsyncView<WorkoutSession>(
+              value: detail,
+              onRetry: () => ref.invalidate(sessionDetailProvider(widget.sessionId)),
+              data: (s) => const SizedBox.shrink(),
+            )
+          : Builder(
+              builder: (context) {
+                if (detail.hasValue) _schedulePoll(session);
+                final timedOut =
+                    !session.isFinal &&
+                    _pollStarted != null &&
+                    DateTime.now().difference(_pollStarted!) > _pollTimeout;
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    ref.invalidate(sessionDetailProvider(widget.sessionId));
+                    await ref.read(sessionDetailProvider(widget.sessionId).future);
+                  },
+                  child: _Body(s: session, timedOut: timedOut),
+                );
+              },
             ),
     );
   }
 }
 
-class _Body extends StatelessWidget {
-  const _Body({required this.s});
-  final SessionResult s;
+class _Body extends ConsumerWidget {
+  const _Body({required this.s, required this.timedOut});
+  final WorkoutSession s;
+  final bool timedOut;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
-    final color = scoreColor(s.score);
-    final errors = s.errorCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final scheme = Theme.of(context).colorScheme;
+    final score = s.score;
+    final color = score != null ? scoreColor(score) : scheme.outline;
+    final code = s.exerciseCode;
+    final name = code == null
+        ? 'Chưa nhận ra bài'
+        : (ref.watch(exerciseNamesProvider)[code] ?? code);
+
+    // Lỗi gặp nhiều nhất theo mô tả lỗi của AI
+    final errors = <String, int>{};
+    for (final a in s.attempts) {
+      if (a.passed == false) {
+        final key = a.description ?? a.message ?? 'Sai động tác';
+        errors[key] = (errors[key] ?? 0) + 1;
+      }
+    }
+    final errorList = errors.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: [
         Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: Column(children: [
-              Text(s.exerciseName,
+            child: Column(
+              children: [
+                Text(
+                  name,
                   textAlign: TextAlign.center,
-                  style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              Text(fmtDateTime(s.startedAt), style: t.bodySmall),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: 130,
-                height: 130,
-                child: Stack(fit: StackFit.expand, children: [
-                  CircularProgressIndicator(
-                    value: s.score / 100,
-                    strokeWidth: 12,
-                    color: color,
-                    backgroundColor: color.withValues(alpha: 0.15),
-                  ),
-                  Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(s.score.toStringAsFixed(0),
-                          style: t.displaySmall?.copyWith(fontWeight: FontWeight.w800, color: color)),
-                      Text(gradeOf(s.score), style: TextStyle(color: color)),
-                    ]),
-                  ),
-                ]),
-              ),
-              const SizedBox(height: 12),
-              Chip(
-                avatar: Icon(
-                  switch (s.status) {
-                    SessionStatus.completed => Icons.check_circle,
-                    SessionStatus.stopped => Icons.stop_circle,
-                    SessionStatus.painStopped => Icons.pan_tool,
-                  },
-                  color: s.status == SessionStatus.completed ? AppColors.success : AppColors.danger,
-                  size: 18,
+                  style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                label: Text(s.status.label),
-              ),
-            ]),
+                Text('${fmtDateTime(s.createdAt)} · ${s.mode.label}', style: t.bodySmall),
+                const SizedBox(height: 16),
+                if (s.status == SessionStatus.processing)
+                  Column(
+                    children: [
+                      const SizedBox(
+                        width: 64,
+                        height: 64,
+                        child: CircularProgressIndicator(strokeWidth: 6),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        timedOut
+                            ? 'Máy chủ chấm lâu hơn dự kiến. Kéo xuống để tải lại.'
+                            : 'AI đang chấm video...',
+                      ),
+                    ],
+                  )
+                else
+                  SizedBox(
+                    width: 130,
+                    height: 130,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CircularProgressIndicator(
+                          value: (score ?? 0) / 100,
+                          strokeWidth: 12,
+                          color: color,
+                          backgroundColor: color.withValues(alpha: 0.15),
+                        ),
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                score?.toStringAsFixed(0) ?? '–',
+                                style: t.displaySmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: color,
+                                ),
+                              ),
+                              Text(
+                                score != null ? gradeOf(score) : 'Chưa có điểm',
+                                style: TextStyle(color: color),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Chip(
+                  avatar: Icon(
+                    switch (s.status) {
+                      SessionStatus.completed => Icons.check_circle,
+                      SessionStatus.failed => Icons.error,
+                      SessionStatus.processing => Icons.hourglass_top,
+                      SessionStatus.inProgress => Icons.pending,
+                    },
+                    color: s.status == SessionStatus.failed ? AppColors.danger : AppColors.success,
+                    size: 18,
+                  ),
+                  label: Text(s.status.label),
+                ),
+              ],
+            ),
           ),
         ),
+        if (s.status == SessionStatus.failed && s.errorMessage != null) ...[
+          const SizedBox(height: 12),
+          Card(
+            color: scheme.errorContainer,
+            child: ListTile(
+              leading: const Icon(Icons.error_outline),
+              title: const Text('Không chấm được'),
+              subtitle: Text(s.errorMessage!),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         GridView.count(
           crossAxisCount: 2,
@@ -105,86 +215,63 @@ class _Body extends StatelessWidget {
           crossAxisSpacing: 8,
           childAspectRatio: 1.7,
           children: [
+            StatTile(label: 'Lần tập đã gửi', value: '${s.totalReps}', icon: Icons.fitness_center),
             StatTile(
-                label: 'Rep hoàn thành',
-                value: '${s.completedReps}/${s.targetReps}',
-                icon: Icons.fitness_center),
+              label: 'AI chấm được',
+              value: '${s.validReps}',
+              icon: Icons.smart_toy_outlined,
+            ),
             StatTile(
-                label: 'Rep đúng chuẩn',
-                value: '${s.correctReps}',
-                icon: Icons.verified,
-                color: AppColors.success),
+              label: 'Lần đạt',
+              value: '${s.correctReps}',
+              icon: Icons.verified,
+              color: AppColors.success,
+            ),
             StatTile(
-                label: 'Rep chưa đạt',
-                value: '${s.incompleteReps}',
-                icon: Icons.trending_down,
-                color: AppColors.warning),
-            StatTile(
-                label: 'Thời gian tập',
-                value: fmtDuration(s.durationSeconds),
-                icon: Icons.timer_outlined),
+              label: 'Thời lượng tập',
+              value: fmtDuration(s.durationSeconds.round()),
+              icon: Icons.timer_outlined,
+            ),
           ],
         ),
-        if (s.painEvent != null) ...[
-          const SectionTitle('Ghi nhận dừng do đau'),
-          _PainCard(p: s.painEvent!, messages: s.errorMessages),
-        ],
-        const SectionTitle('Lỗi sai thường gặp'),
-        if (errors.isEmpty)
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.thumb_up_alt_outlined, color: AppColors.success),
-              title: Text('Không phát hiện lỗi tư thế. Tuyệt vời!'),
-            ),
-          )
-        else
-          Card(
-            child: Column(children: [
-              for (final e in errors)
-                ListTile(
-                  leading: const Icon(Icons.warning_amber, color: AppColors.danger),
-                  title: Text(s.errorMessages[e.key] ?? e.key),
-                  trailing: Text('${e.value} lần',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                ),
-            ]),
-          ),
-        if (s.reps.isNotEmpty) ...[
-          const SectionTitle('Chi tiết từng rep'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final r in s.reps)
-                  Tooltip(
-                    message:
-                        'Hiệp ${r.set} · góc ${r.peakAngle.round()}° · ${(r.durationMs / 1000).toStringAsFixed(1)}s'
-                        '${r.errors.isEmpty ? '' : '\n${r.errors.map((e) => s.errorMessages[e] ?? e).join(', ')}'}',
-                    child: CircleAvatar(
-                      radius: 18,
-                      backgroundColor: r.correct ? AppColors.success : AppColors.warning,
-                      child: Text('${r.index}',
-                          style: const TextStyle(color: Colors.white, fontSize: 12)),
-                    ),
-                  ),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text('Xanh: đúng chuẩn · Vàng: có lỗi tư thế. Nhấn giữ để xem chi tiết.',
-              style: t.bodySmall),
-        ],
-        if (s.doctorComment != null) ...[
+        if (s.hasVideo) ...[const SectionTitle('Video đã gửi'), _SessionVideoCard(sessionId: s.id)],
+        if (s.notes != null) ...[
           const SectionTitle('Nhận xét của bác sĩ'),
           Card(
-            color: Theme.of(context).colorScheme.primaryContainer,
-            child: Padding(padding: const EdgeInsets.all(16), child: Text(s.doctorComment!)),
+            color: scheme.primaryContainer,
+            child: Padding(padding: const EdgeInsets.all(16), child: Text(s.notes!)),
           ),
         ],
-        if (s.avgFps != null) ...[
-          const SizedBox(height: 16),
-          Text('Tốc độ xử lý AI trung bình: ${s.avgFps!.toStringAsFixed(0)} FPS',
-              textAlign: TextAlign.center, style: t.bodySmall),
+        if (errorList.isNotEmpty) ...[
+          const SectionTitle('Lỗi sai thường gặp'),
+          Card(
+            child: Column(
+              children: [
+                for (final e in errorList)
+                  ListTile(
+                    leading: const Icon(Icons.warning_amber, color: AppColors.danger),
+                    title: Text(e.key),
+                    trailing: Text(
+                      '${e.value} lần',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        if (s.attempts.isNotEmpty) ...[
+          const SectionTitle('AI chấm từng lần tập'),
+          Card(
+            child: Column(
+              children: [
+                for (final (i, a) in s.attempts.indexed) ...[
+                  if (i > 0) const Divider(height: 1, indent: 64),
+                  _AttemptTile(a: a),
+                ],
+              ],
+            ),
+          ),
         ],
         const SizedBox(height: 16),
         FilledButton(onPressed: () => context.go('/home'), child: const Text('Về trang chủ')),
@@ -193,41 +280,96 @@ class _Body extends StatelessWidget {
   }
 }
 
-class _PainCard extends StatelessWidget {
-  const _PainCard({required this.p, required this.messages});
-  final PainEvent p;
-  final Map<String, String> messages;
+/// Kết quả AI cho một lần tập: Đúng (xanh) / Chưa đúng (đỏ) / Chưa chấm được (xám).
+class _AttemptTile extends StatelessWidget {
+  const _AttemptTile({required this.a});
+  final AttemptAssessment a;
 
   @override
   Widget build(BuildContext context) {
-    final onCard = Theme.of(context).colorScheme.onErrorContainer;
-    Widget row(String k, String v) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(children: [
-            SizedBox(
-                width: 130,
-                child: Text(k, style: TextStyle(color: onCard.withValues(alpha: 0.7)))),
-            Expanded(child: Text(v, style: TextStyle(color: onCard))),
-          ]),
-        );
-    return Card(
-      color: Theme.of(context).colorScheme.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          row('Thời điểm', '${fmtDateTime(p.at)} (giây thứ ${p.elapsedSeconds})'),
-          row('Vị trí trong bài', 'Hiệp ${p.set}, rep ${p.rep}'),
-          row('Mức độ đau', '${p.painLevel}/10'),
-          if (p.bodyArea != null) row('Vị trí đau', p.bodyArea!),
-          if (p.currentAngle != null) row('Góc khớp lúc dừng', '${p.currentAngle!.round()}°'),
-          if (p.activeErrors.isNotEmpty)
-            row('Lỗi đang mắc', p.activeErrors.map((e) => messages[e] ?? e).join(', ')),
-          if (p.note != null) row('Ghi chú', p.note!),
-          const SizedBox(height: 8),
-          const Text('Thông tin này đã được gửi cho bác sĩ điều trị.',
-              style: TextStyle(fontStyle: FontStyle.italic)),
-        ]),
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final (color, icon) = switch (a.passed) {
+      true => (AppColors.success, Icons.check_circle),
+      false => (AppColors.danger, Icons.cancel),
+      null => (muted, Icons.help_outline),
+    };
+    final lines = <String>[
+      if (a.passed == false) a.message ?? a.description ?? 'Sai động tác',
+      if (a.skipped) a.skippedReason!,
+      if (!a.skipped && a.warnings.isNotEmpty) a.warnings.first,
+    ];
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: color.withValues(alpha: 0.15),
+        child: Icon(icon, color: color),
       ),
+      title: Text(
+        'Lần ${a.index}: ${switch (a.passed) {
+          true => 'Đúng',
+          false => 'Chưa đúng',
+          null => 'Chưa chấm được',
+        }}',
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: lines.isEmpty ? null : Text(lines.join('\n')),
+      isThreeLine: lines.length > 1,
+      trailing: a.score == null
+          ? null
+          : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  a.score!.toStringAsFixed(0),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: scoreColor(a.score!),
+                  ),
+                ),
+                if (a.grade != null) Text(a.grade!, style: TextStyle(fontSize: 11, color: muted)),
+              ],
+            ),
+    );
+  }
+}
+
+/// Xem lại video đã upload (GET /api/sessions/{id}/video-url). Chỉ lấy link khi bấm
+/// xem vì link MinIO hết hạn sau vài phút.
+class _SessionVideoCard extends ConsumerStatefulWidget {
+  const _SessionVideoCard({required this.sessionId});
+  final int sessionId;
+
+  @override
+  ConsumerState<_SessionVideoCard> createState() => _SessionVideoCardState();
+}
+
+class _SessionVideoCardState extends ConsumerState<_SessionVideoCard> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_open) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.play_circle_outline),
+          title: const Text('Xem lại video'),
+          subtitle: const Text('Video bạn đã gửi cho AI chấm'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => setState(() => _open = true),
+        ),
+      );
+    }
+    final provider = sessionVideoProvider(widget.sessionId);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ref
+          .watch(provider)
+          .when(
+            loading: () =>
+                const SizedBox(height: 200, child: Center(child: CircularProgressIndicator())),
+            error: (e, _) => ErrorView(message: '$e', onRetry: () => ref.invalidate(provider)),
+            data: (v) => VideoPlayerView(url: v.url, headers: v.headers, loop: false),
+          ),
     );
   }
 }

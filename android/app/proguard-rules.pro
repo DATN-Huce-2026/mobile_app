@@ -9,8 +9,3 @@
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class androidx.work.** { *; }
 
-# flutter_local_notifications: dùng Gson để lưu lịch nhắc
--keep class com.dexterous.** { *; }
--keepattributes Signature
--keep class com.google.gson.reflect.TypeToken { *; }
--keep class * extends com.google.gson.reflect.TypeToken

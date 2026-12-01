@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config/app_config.dart';
 import '../../core/providers.dart';
-import '../../data/mock/mock_data.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -14,8 +12,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _phone = TextEditingController(text: AppConfig.useMock ? MockData.demoPhone : '');
-  final _password = TextEditingController(text: AppConfig.useMock ? MockData.demoPassword : '');
+  final _phone = TextEditingController();
+  final _password = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
   String? _error;
@@ -35,9 +33,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
     try {
       await ref.read(authProvider.notifier).login(_phone.text.trim(), _password.text);
-      // Đặt nhắc lịch theo cài đặt sau khi đăng nhập
-      final settings = await ref.read(settingsProvider.future);
-      await ref.read(settingsProvider.notifier).applyReminder(settings);
     } catch (e) {
       setState(() => _error = e.toString());
     } finally {
@@ -60,26 +55,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 children: [
                   Icon(Icons.accessibility_new, size: 64, color: scheme.primary),
                   const SizedBox(height: 12),
-                  Text('PhysioCare',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineMedium
-                          ?.copyWith(fontWeight: FontWeight.bold, color: scheme.primary)),
+                  Text(
+                    'PhysioCare',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium
+                        ?.copyWith(fontWeight: FontWeight.bold, color: scheme.primary),
+                  ),
                   const SizedBox(height: 4),
-                  const Text('Tập vật lý trị liệu tại nhà cùng bác sĩ',
-                      textAlign: TextAlign.center),
+                  const Text(
+                    'Tập vật lý trị liệu tại nhà cùng bác sĩ',
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 32),
                   TextFormField(
                     controller: _phone,
-                    keyboardType: TextInputType.phone,
+                    keyboardType: TextInputType.visiblePassword, // gõ được cả số lẫn chữ
                     decoration: const InputDecoration(
-                      labelText: 'Số điện thoại',
-                      prefixIcon: Icon(Icons.phone),
+                      labelText: 'Số điện thoại / tên đăng nhập',
+                      prefixIcon: Icon(Icons.person),
                     ),
-                    validator: (v) => RegExp(r'^0\d{9}$').hasMatch(v?.trim() ?? '')
-                        ? null
-                        : 'Số điện thoại gồm 10 chữ số, bắt đầu bằng 0',
+                    // Bác sĩ cấp tài khoản theo SĐT hoặc tên đăng nhập (quy tắc username của backend)
+                    validator: (v) {
+                      final s = v?.trim() ?? '';
+                      if (s.isEmpty) return 'Nhập số điện thoại hoặc tên đăng nhập';
+                      if (!RegExp(r'^[a-zA-Z0-9_.-]{3,50}$').hasMatch(s)) {
+                        return 'Chỉ gồm chữ không dấu, số và ký tự _ . -';
+                      }
+                      return null;
+                    },
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -105,7 +108,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     onPressed: _loading ? null : _submit,
                     child: _loading
                         ? const SizedBox(
-                            width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Text('Đăng nhập'),
                   ),
                   const SizedBox(height: 16),
@@ -114,14 +120,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  if (AppConfig.useMock) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Chế độ demo: ${MockData.demoPhone} / ${MockData.demoPassword}',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.primary),
-                    ),
-                  ],
                 ],
               ),
             ),

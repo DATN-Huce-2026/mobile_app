@@ -1,193 +1,158 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/providers.dart';
-import '../../core/utils/formatters.dart';
-import '../../data/models/paging.dart';
-import '../../data/models/plan.dart';
-import '../../data/models/session.dart';
+import '../../data/models/exercise.dart';
 import '../../shared/widgets.dart';
-import '../exercises/exercise_card.dart';
+import '../history/session_tile.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   Future<void> _refresh(WidgetRef ref) async {
-    ref.invalidate(planProvider);
-    ref.invalidate(sessionsInRangeProvider);
-    ref.invalidate(feedbackProvider);
-    ref.invalidate(unreadNotificationCountProvider);
-    await ref.read(planProvider.future);
+    ref.invalidate(exercisesProvider);
+    ref.invalidate(recentSessionsProvider);
+    await ref.read(exercisesProvider.future);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final patient = ref.watch(authProvider).value;
-    final plan = ref.watch(planProvider);
-    final today = DateTime.now();
-    // Chỉ cần buổi tập hôm nay để biết bài nào đã xong
-    final sessions = ref
-            .watch(sessionsInRangeProvider(SessionQuery(from: dateOnly(today), to: dateOnly(today))))
-            .value ??
-        const <SessionResult>[];
-    final unread = (ref.watch(feedbackProvider).value ?? []).where((f) => !f.read).length;
-    // Chuông: tổng thông báo chưa đọc từ mọi nguồn
-    final unreadNotif = ref.watch(unreadNotificationCountProvider).value ?? 0;
+    final user = ref.watch(authProvider).value;
+    final exercises = ref.watch(exercisesProvider);
+    final recent = ref.watch(recentSessionsProvider);
+    final names = ref.watch(exerciseNamesProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Xin chào, ${patient?.fullName.split(' ').last ?? ''}',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text(DateFormat('EEEE, dd/MM/yyyy', 'vi').format(today),
-              style: Theme.of(context).textTheme.bodySmall),
-        ]),
-        actions: [
-          IconButton(
-            tooltip: 'Thông báo',
-            onPressed: () => context.push('/notifications'),
-            icon: Badge(
-              isLabelVisible: unreadNotif > 0,
-              label: Text(unreadNotif > 99 ? '99+' : '$unreadNotif'),
-              child: const Icon(Icons.notifications_outlined),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Xin chào, ${user?.fullName.trim().split(' ').last ?? ''}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-          ),
-        ],
+            Text(
+              DateFormat('EEEE, dd/MM/yyyy', 'vi').format(DateTime.now()),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: () => _refresh(ref),
-        child: AsyncView<TreatmentPlan?>(
-          value: plan,
-          onRetry: () => ref.invalidate(planProvider),
-          data: (plan) {
-            if (plan == null) {
-              return ListView(children: const [
-                SizedBox(height: 120),
-                EmptyView(
-                  icon: Icons.assignment_outlined,
-                  message: 'Bác sĩ chưa giao bài tập.\nVui lòng chờ bác sĩ kê đơn tập.',
-                ),
-              ]);
-            }
-            final items = plan.itemsOn(today);
-            final todaySessions = sessions.where((s) => sameDay(s.startedAt, today)).toList();
-            final doneIds = todaySessions
-                .where((s) => s.status == SessionStatus.completed)
-                .map((s) => s.assignmentId)
-                .toSet();
-            final done = items.where((i) => doneIds.contains(i.id)).length;
-
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              children: [
-                if (unread > 0)
-                  Card(
-                    color: Theme.of(context).colorScheme.primaryContainer,
-                    child: ListTile(
-                      leading: const Icon(Icons.medical_services_outlined),
-                      title: Text('Bạn có $unread nhận xét mới từ bác sĩ'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push('/feedback'),
-                    ),
-                  ),
-                if (unread > 0) const SizedBox(height: 12),
-                _TodayProgress(done: done, total: items.length),
-                SectionTitle('Bài tập hôm nay (${items.length})'),
-                if (items.isEmpty)
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text('Hôm nay là ngày nghỉ theo lộ trình. Hãy vận động nhẹ nhàng nhé!'),
-                    ),
-                  ),
-                for (final item in items)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: ExerciseCard(
-                      item: item,
-                      done: doneIds.contains(item.id),
-                      onTap: () => context.push('/exercise/${item.id}'),
-                    ),
-                  ),
-                const SectionTitle('Lộ trình hiện tại'),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(plan.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 4),
-                      Text(plan.phase),
-                      const SizedBox(height: 8),
-                      Text('${fmtDate(plan.startDate)} – ${fmtDate(plan.endDate)} · ${plan.doctorName}',
-                          style: Theme.of(context).textTheme.bodySmall),
-                      const SizedBox(height: 8),
-                      LinearProgressIndicator(
-                        value: _planProgress(plan),
-                        minHeight: 6,
-                        borderRadius: BorderRadius.circular(3),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [
+            const SectionTitle('Bài tập'),
+            exercises.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) =>
+                  ErrorView(message: '$e', onRetry: () => ref.invalidate(exercisesProvider)),
+              data: (list) => list.isEmpty
+                  ? const EmptyView(
+                      icon: Icons.assignment_outlined,
+                      message: 'Chưa có bài tập nào.',
+                    )
+                  : Column(children: [for (final e in list) _ExerciseCard(exercise: e)]),
+            ),
+            SectionTitle(
+              'Buổi tập gần đây',
+              trailing: TextButton(
+                onPressed: () => context.go('/history'),
+                child: const Text('Xem tất cả'),
+              ),
+            ),
+            recent.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) =>
+                  ErrorView(message: '$e', onRetry: () => ref.invalidate(recentSessionsProvider)),
+              data: (list) => list.isEmpty
+                  ? const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text('Chưa có buổi tập nào. Chọn một bài tập để bắt đầu.'),
                       ),
-                    ]),
-                  ),
-                ),
-              ],
-            );
-          },
+                    )
+                  : Column(
+                      children: [
+                        for (final s in list) SessionTile(session: s, exerciseNames: names),
+                      ],
+                    ),
+            ),
+          ],
         ),
       ),
     );
   }
-
-  double _planProgress(TreatmentPlan p) {
-    final total = p.endDate.difference(p.startDate).inDays;
-    if (total <= 0) return 1;
-    return (DateTime.now().difference(p.startDate).inDays / total).clamp(0.0, 1.0);
-  }
 }
 
-class _TodayProgress extends StatelessWidget {
-  const _TodayProgress({required this.done, required this.total});
-  final int done;
-  final int total;
+class _ExerciseCard extends StatelessWidget {
+  const _ExerciseCard({required this.exercise});
+  final Exercise exercise;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final ratio = total == 0 ? 1.0 : done / total;
+    final ex = exercise;
     return Card(
-      color: scheme.primary,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(children: [
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: Stack(fit: StackFit.expand, children: [
-              CircularProgressIndicator(
-                value: ratio,
-                strokeWidth: 7,
-                backgroundColor: scheme.onPrimary.withValues(alpha: 0.25),
-                color: scheme.onPrimary,
-              ),
-              Center(
-                child: Text('${(ratio * 100).round()}%',
-                    style: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.bold)),
-              ),
-            ]),
-          ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Tiến độ hôm nay',
-                  style: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.8))),
-              const SizedBox(height: 4),
-              Text(total == 0 ? 'Ngày nghỉ' : 'Đã tập $done/$total bài',
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push('/exercise/${ex.id}'),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  ex.code,
                   style: TextStyle(
-                      color: scheme.onPrimary, fontSize: 20, fontWeight: FontWeight.w700)),
-            ]),
+                    color: scheme.onPrimaryContainer,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      ex.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                    ),
+                    if (ex.description?.isNotEmpty ?? false) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        ex.description!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(Icons.play_circle_fill, color: scheme.primary, size: 32),
+            ],
           ),
-        ]),
+        ),
       ),
     );
   }
