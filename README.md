@@ -1,66 +1,111 @@
 # PhysioCare – Mobile App (bệnh nhân)
 
-App Flutter cho bệnh nhân tập vật lý trị liệu tại nhà, có camera AI theo dõi động tác.
-Hiện chạy bằng **dữ liệu mẫu (mock)**, chưa nối backend.
+App Flutter cho bệnh nhân tập vật lý trị liệu tại nhà, nối với `backend_api` (FastAPI) và model AI v11.
+App **chỉ làm những gì backend đang có**, không dùng dữ liệu mẫu hay dữ liệu viết cứng.
+
+- Hợp đồng API đang dùng: [docs/MOBILE_API.md](docs/MOBILE_API.md) (bản sao tài liệu của backend).
+- API đề xuất bổ sung (lộ trình, hồ sơ sức khỏe, báo cáo đau, thông báo...): [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
+
+## Chức năng
+
+| Chức năng | API backend |
+|---|---|
+| Đăng nhập bằng tài khoản bác sĩ cấp (SĐT / tên đăng nhập + mật khẩu), đăng xuất | `POST /api/auth/login`, `GET /api/auth/me` |
+| Màn chờ báo rõ máy chủ tắt hay máy chủ lỗi | `GET /health` |
+| Danh sách, chi tiết bài tập (mã AI, mô tả, link hướng dẫn) | `GET /api/exercises`, `GET /api/exercises/{id}` |
+| **Tập với camera AI**: nhận diện khung xương trên máy, bấm Bắt đầu / Xong cho từng lần tập, AI chấm ngay, dừng khẩn cấp | `POST /api/sessions`, `POST /api/sessions/{id}/attempts`, `POST /api/sessions/{id}/complete` |
+| **Quay video gửi chấm** (3–60 giây, ≤ 100 MB), màn kết quả tự chờ server chấm xong | `POST /api/sessions/video`, `GET /api/sessions/{id}` |
+| Lịch sử buổi tập (tải dần khi cuộn, lọc theo bài, hình thức, trạng thái) | `GET /api/sessions/me` |
+| Kết quả buổi tập: điểm, số lần đạt, AI chấm từng lần (lỗi, bộ phận, mức độ), nhận xét của bác sĩ | `GET /api/sessions/{id}` |
+| Xem lại video đã gửi (link MinIO ký sẵn, hết hạn sau 15 phút) | `GET /api/sessions/{id}/video-url` |
+| Giao diện sáng/tối (lưu trên máy) | (không cần backend) |
+
+Chưa làm vì backend chưa có API: lộ trình / kê đơn, đếm rep tự động theo cấu hình góc, hồ sơ sức khỏe,
+ảnh đại diện, báo cáo đau, thống kê / biểu đồ, thông báo / nhắc lịch tập, hướng dẫn bằng giọng nói,
+đổi mật khẩu. Code các phần này còn trong
+lịch sử git (commit `605ef74`, `e20d0cf`) để bổ sung lại khi backend có API.
 
 ## Chạy
 
-```bash
-flutter pub get
-flutter run                      # mock, tài khoản demo 0912345678 / 123456
-flutter test                     # unit test engine đếm rep
+### 1. Database (Docker)
+
+```powershell
+cd D:\ĐTTN\backend_api\src\docker
+docker compose up -d          # PostgreSQL :5433, Adminer :8081, MinIO :9000 (console :9001)
 ```
 
-Nối backend thật (khi có):
+### 2. Backend
 
-```bash
-flutter run --dart-define=USE_MOCK=false --dart-define=API_BASE_URL=http://10.0.2.2:8000/api
+Virtualenv đặt ở đường dẫn **không dấu** `D:\venvs\physio_backend`, vì MediaPipe không mở được
+file model khi thư mục thư viện có ký tự như `Đ`.
+
+```powershell
+# Cài lần đầu
+py -3.10 -m venv D:\venvs\physio_backend
+$env:PYTHONUTF8 = "1"   # bắt buộc: đường dẫn repo AI có chữ "Đ"
+D:\venvs\physio_backend\Scripts\python.exe -m pip install -r D:\ĐTTN\backend_api\requirements.txt
+D:\venvs\physio_backend\Scripts\python.exe -m pip install -e "D:\ĐTTN\physiotherapy_multi_task_learning[inference]"
+
+# Mỗi lần chạy
+cd D:\ĐTTN\backend_api
+$env:PYTHONUTF8 = "1"   # thiếu biến này Python trong venv không khởi động được
+D:\venvs\physio_backend\Scripts\python.exe -m uvicorn app.main:app --app-dir src --host 0.0.0.0 --port 8001
 ```
+
+- `backend_api/.env` lấy từ file nhóm cung cấp; `AI_MODEL_PATH` trỏ tới
+  `D:/ĐTTN/physiotherapy_multi_task_learning/artifacts/Model v11/best_model.pt`.
+- Video lưu trên MinIO (`STORAGE_BACKEND=s3`). Để app trên emulator mở được link xem lại video,
+  đặt `S3_PUBLIC_ENDPOINT_URL=http://10.0.2.2:9000` (điện thoại thật: `http://<IP LAN>:9000`).
+- `src/docker/.env` cần thêm `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_API_PORT`, `MINIO_CONSOLE_PORT`
+  (xem `.env.example`), thiếu thì `docker compose up` báo lỗi cho mọi container.
+- Lần đầu chạy, backend tự tạo admin (theo `.env`) và 2 bài **ELK**, **RTK**.
+- Tài khoản bệnh nhân do admin tạo (`POST /api/users` hoặc admin web). Đặt **username = số điện
+  thoại** để bệnh nhân đăng nhập bằng SĐT.
+
+### 3. App
+
+```powershell
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8001
+```
+
+- Emulator Android: `http://10.0.2.2:8001` (mặc định). Điện thoại thật cùng Wi-Fi: `http://<IP máy chạy backend>:8001`.
+- Backend dev chạy `http://`, nên `AndroidManifest.xml` đang bật `usesCleartextTraffic`. Bỏ đi khi backend có HTTPS.
 
 > **Windows:** Gradle không build được khi đường dẫn có ký tự như `Đ` (`D:\ĐTTN\...`).
-> Build Android từ một đường dẫn chỉ có ký tự ASCII, ví dụ `subst X: D:\ĐTTN` rồi
-> `cd X:\mobile_app`.
+> Build Android từ đường dẫn ASCII, ví dụ `subst X: D:\ĐTTN` rồi `cd X:\mobile_app`.
 
-Camera AI cần thiết bị thật (Android 7.0+/iOS 15.5+); emulator thường không có camera phù hợp.
+## Kiểm thử
 
-## Chức năng theo đặc tả
+```bash
+flutter test                                   # không cần backend (API giả lập trong test)
+BACKEND_URL=http://127.0.0.1:8001 flutter test test/backend_integration_test.dart   # với backend thật
+```
 
-| Đặc tả | Màn hình / file |
-|---|---|
-| Đăng nhập bằng SĐT | `features/auth/login_screen.dart` |
-| Khai báo sức khỏe, tiền sử chấn thương | `features/profile/health_profile_screen.dart` |
-| Danh sách bài tập được giao, lịch tập | `features/home/home_screen.dart`, `features/exercises/schedule_screen.dart` |
-| Chi tiết bài: video mẫu, mô tả, set/rep/giữ | `features/exercises/exercise_detail_screen.dart` |
-| Nhắc lịch tập hằng ngày | `services/notification_service.dart` (Hồ sơ → Cài đặt) |
-| Hướng dẫn đặt camera + cân chỉnh tự động | `training/camera_setup_sheet.dart`, `training/engine/calibration.dart` |
-| Khung xương overlay realtime | `training/pose/pose_painter.dart` (ML Kit Pose, chạy trên máy) |
-| Đếm rep tự động theo biên độ | `training/engine/rep_counter.dart` |
-| Cảnh báo lỗi: khớp đỏ + giọng nói | `training/engine/motion_analyzer.dart`, `services/tts_service.dart` |
-| Dừng khẩn cấp, ghi nhận thời điểm đau | `training/pain_stop_sheet.dart`, `TrainingSession.recordPain` |
-| Kết quả buổi tập (điểm, rep, lỗi) | `features/history/session_result_screen.dart` |
-| Lịch sử + biểu đồ tiến bộ | `features/history/history_screen.dart` |
-| Nhận xét / điều chỉnh đơn của bác sĩ | `features/feedback/feedback_screen.dart` |
-| Đồng ý lưu video (consent) | Hồ sơ → Quyền riêng tư |
-| Hiệu năng 15–30 FPS, giảm nóng máy | camera 480p, model `base`, bỏ frame khi đang xử lý, ~5 FPS lúc nghỉ, hiển thị FPS |
+- `test/physio_api_test.dart`: app gửi đúng request và đọc đúng JSON backend (đăng nhập, phân trang, chi tiết buổi tập, gửi lần tập).
+- `test/ai_capture_test.dart`: quy đổi khung xương, cắt lần tập, luồng Bắt đầu / Xong.
+- `test/backend_integration_test.dart`: toạ độ pixel kiểu ML Kit → quy đổi → gửi backend → model AI chấm.
+
+## Luồng chấm AI khi tập với camera
+
+1. Hết đếm ngược: app mở buổi tập trên server (`POST /api/sessions`).
+2. Camera + ML Kit nhận diện 33 điểm khung xương ngay trên điện thoại; app vẽ khung xương và kiểm tra
+   đã thấy đủ 14 khớp model cần (vai, khuỷu, cổ tay, hông, gối, cổ chân, mũi chân).
+3. Mỗi lần tập (bấm **Bắt đầu** → động tác → **Xong**) được cắt từ bộ đệm khung xương, thêm khoảng
+   đứng yên trước và sau, tối thiểu 3 giây, quy đổi sang dạng `poseWorldLandmarks` của MediaPipe rồi
+   gửi `POST /api/sessions/{id}/attempts`. Kết quả AI hiện ngay trên màn hình.
+4. Kết thúc: `POST /api/sessions/{id}/complete` → màn kết quả.
+
+**Quy đổi toạ độ** (`features/training/engine/ai_capture.dart`): ML Kit trả toạ độ pixel; app đặt
+gốc ở giữa hông và chia theo chiều dài thân (≈ 0,5 m) để ra đơn vị gần mét. Model v11 dùng 12 góc khớp
+3D (không phụ thuộc tỉ lệ), nên chỉ cần đúng gốc, chiều trục và tỉ lệ đồng đều. Ảnh đưa vào ML Kit là
+ảnh gốc, không lật gương (chỉ lật phần hiển thị).
 
 ## Cấu trúc
 
 ```
 lib/
-  core/        config, theme, router (go_router), providers (Riverpod)
-  data/        models, repositories (mock + REST), mock/mock_data.dart
-  features/    auth, home, exercises, training, history, feedback, profile
-  services/    thông báo, giọng nói
+  core/        config, theme, router (go_router), providers (Riverpod), lưu token
+  data/        physio_api.dart (gọi backend), models (user, exercise, session)
+  features/    auth, home, exercises, training, history, profile
   shared/      widget dùng chung
 ```
-
-## Cấu hình bài tập (do bác sĩ thiết lập trên web admin)
-
-Mỗi bài có `MotionConfig`:
-
-- `primary`: góc dùng để đếm rep, ví dụ `rightHip–rightShoulder–rightElbow` (dùng tên landmark của ML Kit).
-- `start_angle` / `target_angle`: tư thế nghỉ và biên độ cần đạt. Rep được tính khi đạt ≥ 92% biên độ, giữ đủ `hold_seconds` rồi trở về.
-- `form_rules`: ràng buộc tư thế `[min, max]`, sai thì tô đỏ khớp và đọc `message`. Nếu không có `c`, rule đo góc của đoạn a→b so với phương thẳng đứng (dùng để kiểm tra độ nghiêng thân).
-- `camera_view`: `front` hoặc `side`.
-
-Điểm buổi tập = 60% × tỉ lệ rep hoàn thành + 40% × tỉ lệ rep đúng tư thế.
