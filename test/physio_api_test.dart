@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:physio_app/core/storage/token_storage.dart';
+import 'package:physio_app/data/models/care.dart';
 import 'package:physio_app/data/models/session.dart';
 import 'package:physio_app/data/physio_api.dart';
 
@@ -303,5 +304,164 @@ void main() {
     final v = await api.sessionVideo(11);
     expect(v.url, 'http://test/api/sessions/11/video');
     expect(v.headers, {'Authorization': 'Bearer tok'});
+  });
+
+  test(
+    'bài tập: ảnh/video hướng dẫn tương đối được ghép địa chỉ backend, đọc lỗi hay gặp',
+    () async {
+      final (api, _, _) = build(
+        (_) => (
+          200,
+          {
+            'id': 2,
+            'code': 'ELK',
+            'name': 'ELK - Kéo giãn bên',
+            'guide_url': '',
+            'guide_image_url': '/api/exercises/2/media/image',
+            'guide_video_url': null,
+            'common_errors': {'Error1': 'Tay đối diện không giữ dọc theo thân'},
+            'created_at': '2026-11-21T06:00:00Z',
+          },
+        ),
+      );
+      final e = await api.exercise(2);
+      expect(e.guideUrl, isNull);
+      expect(api.resolveUrl(e.guideImageUrl!), 'http://test/api/exercises/2/media/image');
+      expect(e.commonErrors['Error1'], 'Tay đối diện không giữ dọc theo thân');
+    },
+  );
+
+  final rxJson = {
+    'id': 17,
+    'patient_id': 2,
+    'doctor_id': 3,
+    'exercise_id': 2,
+    'exercise_code': 'ELK',
+    'exercise_name': 'ELK - Kéo giãn bên',
+    'guide_url': null,
+    'target_reps': 5,
+    'sets': 2,
+    'rest_seconds': 60,
+    'weekdays': [4, 0, 2],
+    'start_date': '2026-12-01',
+    'end_date': '2026-12-31',
+    'pass_score': 50,
+    'notes': 'Nghiêng chậm',
+    'is_active': true,
+    'created_at': '2026-12-01T08:00:00Z',
+  };
+
+  test('hồ sơ bệnh án: chưa có hồ sơ thì các trường rỗng', () async {
+    final (api, fake, _) = build(
+      (_) => (
+        200,
+        {
+          'patient_id': 2,
+          'doctor_id': 3,
+          'doctor_full_name': 'Trần Thị Lan',
+          'diagnosis': null,
+          'injury_history': '',
+          'treatment_goals': null,
+          'safety_notes': null,
+        },
+      ),
+    );
+    final p = await api.profile(2);
+    expect(fake.requests.single.path, '/api/patients/2/profile');
+    expect(p.doctorName, 'Trần Thị Lan');
+    expect(p.isEmpty, isTrue);
+  });
+
+  test('phác đồ: đọc chỉ tiêu, lịch theo thứ (0 = thứ 2) và thời gian áp dụng', () async {
+    final (api, fake, _) = build((_) => (200, [rxJson]));
+    final p = (await api.prescriptions(2)).single;
+    expect(fake.requests.single.path, '/api/patients/2/prescriptions');
+    expect(p.totalReps, 10);
+    expect(p.weekdays, [0, 2, 4]);
+    expect(weekdaysLabel(p.weekdays), 'T2, T4, T6');
+    expect(p.scheduledOn(DateTime(2026, 12, 4)), isTrue); // thứ 6
+    expect(p.scheduledOn(DateTime(2026, 12, 5)), isFalse); // thứ 7
+    expect(p.scheduledOn(DateTime(2027, 1, 1)), isFalse); // hết hạn
+  });
+
+  test('kế hoạch hôm nay: gửi ngày dạng YYYY-MM-DD, đọc tiến độ', () async {
+    final (api, fake, _) = build(
+      (_) => (
+        200,
+        [
+          {
+            'prescription': rxJson,
+            'status': 'in_progress',
+            'valid_reps': 3,
+            'target_total_reps': 10,
+          },
+        ],
+      ),
+    );
+    final item = (await api.todayPlan(day: DateTime(2026, 12, 4))).single;
+    expect(fake.requests.single.path, '/api/prescriptions/me/today');
+    expect(fake.requests.single.queryParameters, {'day': '2026-12-04'});
+    expect(item.status, PlanStatus.inProgress);
+    expect(item.progress, closeTo(0.3, 1e-9));
+  });
+
+  test('báo cáo tiến độ: gửi from/to, đọc tổng hợp và số liệu theo ngày', () async {
+    final (api, fake, _) = build(
+      (_) => (
+        200,
+        {
+          'patient_id': 2,
+          'from_date': '2026-12-01',
+          'to_date': '2026-12-07',
+          'total_sessions': 1,
+          'valid_reps': 10,
+          'correct_reps': 8,
+          'correct_rate_percent': 80.0,
+          'average_score': 75.5,
+          'scheduled_exercises': 2,
+          'completed_exercises': 1,
+          'adherence_percent': 50.0,
+          'error_types': {'Error1': 2},
+          'body_parts': {'LeftArm': 2},
+          'severities': {'SmallError': 2},
+          'daily': [
+            {
+              'date': '2026-12-01',
+              'sessions': 1,
+              'valid_reps': 10,
+              'correct_reps': 8,
+              'average_score': 75.5,
+            },
+          ],
+        },
+      ),
+    );
+    final r = await api.report(2, from: DateTime(2026, 12, 1), to: DateTime(2026, 12, 7));
+    expect(fake.requests.single.path, '/api/patients/2/report');
+    expect(fake.requests.single.queryParameters, {'from': '2026-12-01', 'to': '2026-12-07'});
+    expect(r.adherencePercent, 50);
+    expect(r.daily.single.validReps, 10);
+    expect(bodyPartLabel(r.bodyParts.keys.single), 'Tay trái');
+    expect(severityLabel('LargeError'), 'Lỗi nặng');
+    expect(errorTypeLabel('Error1'), 'Lỗi số 1');
+    expect(errorTypeLabel('WrongExercise'), 'Sai bài tập');
+  });
+
+  test('mở buổi tập theo phác đồ: chỉ gửi prescription_id, đọc ngưỡng điểm', () async {
+    final (api, fake, _) = build(
+      (_) => (
+        201,
+        {...sessionJson(30, status: 'in_progress'), 'prescription_id': 17, 'pass_score': 50},
+      ),
+    );
+    final s = await api.startSession('ELK', prescriptionId: 17);
+    expect(fake.requests.single.data, {'prescription_id': 17});
+    expect(s.prescriptionId, 17);
+    expect(s.passScore, 50);
+
+    final (free, fake2, _) = build((_) => (201, sessionJson(31, status: 'in_progress')));
+    final s2 = await free.startSession('ELK');
+    expect(fake2.requests.single.data, {'expected_exercise_code': 'ELK'});
+    expect(s2.prescriptionId, isNull);
   });
 }

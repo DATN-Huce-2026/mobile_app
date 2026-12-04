@@ -94,4 +94,54 @@ void main() {
     final done = await dio.post('/api/sessions/$id/complete');
     expect(done.data['status'], 'completed');
   }, skip: _url == null ? 'Đặt BACKEND_URL để chạy test với backend thật' : false);
+
+  test(
+    'tập theo phác đồ: buổi tập gắn prescription_id, kế hoạch hôm nay cộng lần hợp lệ',
+    () async {
+      final dio = Dio(BaseOptions(baseUrl: _url!, receiveTimeout: const Duration(seconds: 60)));
+      final login = await dio.post(
+        '/api/auth/login',
+        data: {
+          'username': Platform.environment['BACKEND_USER'] ?? '0912345678',
+          'password': Platform.environment['BACKEND_PASS'] ?? '123456',
+        },
+      );
+      dio.options.headers['Authorization'] = 'Bearer ${login.data['access_token']}';
+
+      final plan = (await dio.get('/api/prescriptions/me/today')).data as List;
+      final item = plan.cast<Map<String, dynamic>>().firstWhere(
+        (i) => i['prescription']['exercise_code'] == 'ELK',
+        orElse: () => fail('Cần một phác đồ ELK có lịch hôm nay'),
+      );
+      final rxId = item['prescription']['id'] as int;
+      final before = item['valid_reps'] as int;
+
+      final session = await dio.post('/api/sessions', data: {'prescription_id': rxId});
+      expect(session.data['prescription_id'], rxId);
+      expect(session.data['expected_exercise_code'], 'ELK');
+      final id = session.data['id'];
+
+      final rec = AttemptRecorder();
+      for (var i = 0; i <= 6 * 15; i++) {
+        final t = i / 15;
+        final p = t < 1.5
+            ? 0.0
+            : (t < 2.7 ? (t - 1.5) / 1.2 : (t < 3.4 ? 1.0 : math.max(0.0, 1 - (t - 3.4) / 1.0)));
+        rec.add(t, toWorldFrame(elkPixels(p.toDouble())));
+      }
+      rec.mark(1, 1.5, 4.4);
+      final payload = rec.takeReady(exerciseCode: 'ELK').single.$2;
+      final res = await dio.post('/api/sessions/$id/attempts', data: payload.toJson());
+      final scored = res.data['attempt']['skipped_reason'] == null;
+      await dio.post('/api/sessions/$id/complete');
+
+      final after = ((await dio.get('/api/prescriptions/me/today')).data as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((i) => i['prescription']['id'] == rxId);
+      // ignore: avoid_print
+      print('valid_reps: $before → ${after['valid_reps']} (status ${after['status']})');
+      expect(after['valid_reps'], before + (scored ? 1 : 0));
+    },
+    skip: _url == null ? 'Đặt BACKEND_URL để chạy test với backend thật' : false,
+  );
 }
