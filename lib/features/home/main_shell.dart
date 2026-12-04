@@ -24,6 +24,11 @@ class MainShell extends StatelessWidget {
             label: 'Lịch sử',
           ),
           NavigationDestination(
+            icon: Icon(Icons.insights_outlined),
+            selectedIcon: Icon(Icons.insights),
+            label: 'Tiến độ',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: 'Hồ sơ',

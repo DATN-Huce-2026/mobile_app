@@ -20,8 +20,9 @@ import 'pose/pose_detector_service.dart';
 import 'pose/pose_painter.dart';
 
 class TrainingScreen extends ConsumerWidget {
-  const TrainingScreen({super.key, required this.exerciseId});
+  const TrainingScreen({super.key, required this.exerciseId, this.prescriptionId});
   final int exerciseId;
+  final int? prescriptionId; // tập theo phác đồ: buổi tập được tính vào kế hoạch ngày
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,14 +34,15 @@ class TrainingScreen extends ConsumerWidget {
             appBar: AppBar(),
             body: ErrorView(message: '$e'),
           ),
-          data: (ex) => _TrainingView(exercise: ex),
+          data: (ex) => _TrainingView(exercise: ex, prescriptionId: prescriptionId),
         );
   }
 }
 
 class _TrainingView extends ConsumerStatefulWidget {
-  const _TrainingView({required this.exercise});
+  const _TrainingView({required this.exercise, this.prescriptionId});
   final Exercise exercise;
+  final int? prescriptionId;
 
   @override
   ConsumerState<_TrainingView> createState() => _TrainingViewState();
@@ -59,8 +61,32 @@ class _TrainingViewState extends ConsumerState<_TrainingView> with WidgetsBindin
   /// thì không tạo buổi tập rỗng).
   Future<int>? _serverSession;
 
-  Future<int> _ensureServerSession() =>
-      _serverSession ??= ref.read(apiProvider).startSession(widget.exercise.code).then((s) => s.id);
+  Future<int> _ensureServerSession() => _serverSession ??= ref
+      .read(apiProvider)
+      .startSession(widget.exercise.code, prescriptionId: widget.prescriptionId)
+      .then((s) => s.id);
+
+  /// Mở buổi tập ngay khi bắt đầu tập; backend từ chối (sai bài, phác đồ không có lịch
+  /// hôm nay...) thì báo lý do và thoát, không để người tập tập vô ích.
+  Future<void> _openServerSession() async {
+    try {
+      await _ensureServerSession();
+    } catch (e) {
+      if (!mounted || _submitting) return;
+      _submitting = true;
+      await _stopCamera();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Không mở được buổi tập'),
+          content: Text('$e'),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Đóng'))],
+        ),
+      );
+      if (mounted) context.pop();
+    }
+  }
 
   @override
   void initState() {
@@ -140,7 +166,7 @@ class _TrainingViewState extends ConsumerState<_TrainingView> with WidgetsBindin
 
   void _onSessionChanged() {
     if (_session.phase == TrainingPhase.exercising) {
-      _ensureServerSession().ignore(); // mở sẵn để lần tập đầu không phải chờ
+      _openServerSession(); // mở sẵn để lần tập đầu không phải chờ
     }
     if (_session.phase == TrainingPhase.finished && !_submitting) _submit();
   }

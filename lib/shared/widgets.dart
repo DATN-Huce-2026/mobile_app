@@ -61,11 +61,18 @@ class EmptyView extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 56, color: c),
-          const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center, style: TextStyle(color: c)),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 56, color: c),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -80,25 +87,23 @@ class SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 20, bottom: 8),
-      child: Row(children: [
-        Expanded(
-          child: Text(text,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-        ),
-        ?trailing,
-      ]),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
     );
   }
 }
 
 class StatTile extends StatelessWidget {
-  const StatTile({
-    super.key,
-    required this.label,
-    required this.value,
-    this.icon,
-    this.color,
-  });
+  const StatTile({super.key, required this.label, required this.value, this.icon, this.color});
 
   final String label;
   final String value;
@@ -116,12 +121,67 @@ class StatTile extends StatelessWidget {
           children: [
             if (icon != null) Icon(icon, color: c, size: 22),
             const SizedBox(height: 8),
-            Text(value,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700, color: c)),
+            Text(
+              value,
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700, color: c),
+            ),
             Text(label, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ô vuông hiển thị mã bài tập (ELK, RTK...).
+class CodeBadge extends StatelessWidget {
+  const CodeBadge({super.key, required this.code, this.size = 52});
+  final String code;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(size * 0.27),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        code,
+        style: TextStyle(
+          color: scheme.onPrimaryContainer,
+          fontWeight: FontWeight.w800,
+          fontSize: size / 4,
+        ),
+      ),
+    );
+  }
+}
+
+/// Một dòng nhãn — giá trị trong thẻ thông tin.
+class InfoRow extends StatelessWidget {
+  const InfoRow({super.key, required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: t.bodySmall),
+            const SizedBox(height: 2),
+            Text(value, style: t.bodyMedium),
           ],
         ),
       ),
@@ -163,26 +223,28 @@ class DialogActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(children: [
-      Expanded(
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-          onPressed: onCancel,
-          child: Text(cancelText),
-        ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 48),
-            backgroundColor: confirmColor,
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: onCancel,
+            child: Text(cancelText),
           ),
-          onPressed: onConfirm,
-          child: Text(confirmText),
         ),
-      ),
-    ]);
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              backgroundColor: confirmColor,
+            ),
+            onPressed: onConfirm,
+            child: Text(confirmText),
+          ),
+        ),
+      ],
+    );
   }
 }
 

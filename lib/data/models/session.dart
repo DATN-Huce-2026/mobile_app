@@ -47,6 +47,8 @@ class WorkoutSession {
     required this.status,
     required this.createdAt,
     this.exerciseId,
+    this.prescriptionId,
+    this.passScore,
     this.expectedExerciseCode,
     this.detectedExerciseCode,
     this.score,
@@ -64,6 +66,8 @@ class WorkoutSession {
 
   final int id;
   final int? exerciseId;
+  final int? prescriptionId; // buổi tập theo phác đồ (null = tập tự do)
+  final double? passScore; // ngưỡng điểm đạt của phác đồ
   final String? expectedExerciseCode;
   final String? detectedExerciseCode;
   final SessionMode mode;
@@ -92,6 +96,8 @@ class WorkoutSession {
   factory WorkoutSession.fromJson(Map<String, dynamic> j) => WorkoutSession(
     id: (j['id'] as num).toInt(),
     exerciseId: (j['exercise_id'] as num?)?.toInt(),
+    prescriptionId: (j['prescription_id'] as num?)?.toInt(),
+    passScore: (j['pass_score'] as num?)?.toDouble(),
     expectedExerciseCode: j['expected_exercise_code'] as String?,
     detectedExerciseCode: j['detected_exercise_code'] as String?,
     mode: SessionModeX.parse(j['mode'] as String),
@@ -124,6 +130,7 @@ class AttemptAssessment {
     this.grade,
     this.message,
     this.description,
+    this.errorType,
     this.bodyPart,
     this.severity,
     this.warnings = const [],
@@ -138,6 +145,7 @@ class AttemptAssessment {
   final String? grade;
   final String? message; // mô tả lỗi đầy đủ (tiếng Việt)
   final String? description; // tên lỗi ngắn
+  final String? errorType; // Error1..3 / Other, tra mô tả trong Exercise.commonErrors
   final String? bodyPart;
   final String? severity;
   final List<String> warnings;
@@ -146,7 +154,7 @@ class AttemptAssessment {
 
   bool get skipped => skippedReason != null;
 
-  /// Câu ngắn để hiển thị / đọc giọng nói.
+  /// Câu ngắn để hiển thị.
   String get summary {
     if (skippedReason != null) return 'Chưa chấm được: $skippedReason';
     if (passed == true) return 'Đúng · ${score?.toStringAsFixed(0) ?? '-'} điểm';
@@ -164,6 +172,7 @@ class AttemptAssessment {
       grade: j['grade'] as String?,
       message: err?['message'] as String?,
       description: err?['description'] as String?,
+      errorType: j['error_type'] as String?,
       bodyPart: j['body_part'] as String?,
       severity: j['severity'] as String?,
       warnings: (j['warnings'] as List?)?.cast<String>() ?? const [],

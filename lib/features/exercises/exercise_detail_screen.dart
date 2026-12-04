@@ -9,38 +9,53 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/providers.dart';
+import '../../core/utils/formatters.dart';
+import '../../data/models/care.dart';
 import '../../data/models/exercise.dart';
 import '../../shared/widgets.dart';
 import '../training/camera_setup_sheet.dart';
 import 'video_player_view.dart';
 
 class ExerciseDetailScreen extends ConsumerWidget {
-  const ExerciseDetailScreen({super.key, required this.exerciseId});
+  const ExerciseDetailScreen({super.key, required this.exerciseId, this.prescriptionId});
   final int exerciseId;
+  final int? prescriptionId; // mở từ kế hoạch hôm nay
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Chi tiết bài tập')),
+      appBar: AppBar(
+        title: Text(prescriptionId != null ? 'Bài tập theo phác đồ' : 'Chi tiết bài tập'),
+      ),
       body: AsyncView<Exercise>(
         value: ref.watch(exerciseDetailProvider(exerciseId)),
         onRetry: () => ref.invalidate(exerciseDetailProvider(exerciseId)),
-        data: (ex) => _Body(exercise: ex),
+        data: (ex) => _Body(exercise: ex, prescriptionId: prescriptionId),
       ),
     );
   }
 }
 
 class _Body extends ConsumerWidget {
-  const _Body({required this.exercise});
+  const _Body({required this.exercise, this.prescriptionId});
   final Exercise exercise;
+  final int? prescriptionId;
+
+  /// Đường dẫn màn tập, giữ id phác đồ để buổi tập được tính vào kế hoạch.
+  String get _trainingPath =>
+      '/training/${exercise.id}${prescriptionId != null ? '?rx=$prescriptionId' : ''}';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ex = exercise;
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final api = ref.read(apiProvider);
     final guide = ex.guideUrl;
+    // Video admin upload ưu tiên hơn link ngoài
+    final guideVideo = ex.guideVideoUrl != null
+        ? api.resolveUrl(ex.guideVideoUrl!)
+        : (ex.hasPlayableGuideUrl ? guide : null);
 
     return Column(
       children: [
@@ -48,26 +63,44 @@ class _Body extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
-              if (ex.hasPlayableVideo)
+              if (guideVideo != null)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: VideoPlayerView(url: guide!),
-                ),
+                  child: VideoPlayerView(url: guideVideo),
+                )
+              else if (ex.guideImageUrl != null)
+                _GuideImage(url: api.resolveUrl(ex.guideImageUrl!)),
               const SizedBox(height: 16),
               Text(ex.name, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Align(
                 alignment: Alignment.centerLeft,
-                child: Chip(
-                  avatar: const Icon(Icons.smart_toy_outlined, size: 18),
-                  label: Text('Mã AI: ${ex.code}'),
-                ),
+                child: Chip(label: Text('Mã AI: ${ex.code}')),
               ),
+              if (prescriptionId != null) _PrescriptionCard(prescriptionId: prescriptionId!),
               if (ex.description?.isNotEmpty ?? false) ...[
                 const SectionTitle('Mô tả'),
                 Text(ex.description!),
               ],
-              if (guide != null && guide.isNotEmpty && !ex.hasPlayableVideo) ...[
+              if (guideVideo != null && ex.guideImageUrl != null) ...[
+                const SectionTitle('Ảnh hướng dẫn'),
+                _GuideImage(url: api.resolveUrl(ex.guideImageUrl!)),
+              ],
+              if (ex.commonErrors.isNotEmpty) ...[
+                const SectionTitle('Lỗi hay gặp cần tránh'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Column(
+                      children: [
+                        for (final e in ex.commonErrors.entries)
+                          InfoRow(label: errorTypeLabel(e.key), value: e.value),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              if (guide != null && guide != guideVideo) ...[
                 const SectionTitle('Hướng dẫn'),
                 Card(
                   child: ListTile(
@@ -102,7 +135,7 @@ class _Body extends ConsumerWidget {
                   label: const Text('Tập với camera AI'),
                   onPressed: () async {
                     final ok = await showCameraSetupSheet(context);
-                    if (ok == true && context.mounted) context.push('/training/${ex.id}');
+                    if (ok == true && context.mounted) context.push(_trainingPath);
                   },
                 ),
                 const SizedBox(height: 8),
@@ -206,6 +239,7 @@ class _Body extends ConsumerWidget {
           .uploadVideo(
             file.path,
             exerciseCode: exercise.code,
+            prescriptionId: prescriptionId,
             onProgress: (v) => progress.value = v,
           );
       invalidateSessions(ref);
@@ -219,5 +253,143 @@ class _Body extends ConsumerWidget {
     } finally {
       progress.dispose();
     }
+  }
+}
+
+/// Ảnh hướng dẫn do admin upload (xem không cần đăng nhập).
+class _GuideImage extends StatelessWidget {
+  const _GuideImage({required this.url});
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Image.network(
+        url,
+        fit: BoxFit.cover,
+        loadingBuilder: (_, child, p) => p == null
+            ? child
+            : const AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Center(child: CircularProgressIndicator()),
+              ),
+        errorBuilder: (_, _, _) => const AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Center(child: Text('Không tải được ảnh hướng dẫn')),
+        ),
+      ),
+    );
+  }
+}
+
+/// Chỉ tiêu bác sĩ giao cho bài này kèm tiến độ hôm nay.
+class _PrescriptionCard extends ConsumerWidget {
+  const _PrescriptionCard({required this.prescriptionId});
+  final int prescriptionId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rxAsync = ref.watch(prescriptionProvider(prescriptionId));
+    final planAsync = ref.watch(todayPlanProvider);
+    final plan = planAsync.value?.where((i) => i.prescription.id == prescriptionId).firstOrNull;
+    final p = plan?.prescription ?? rxAsync.value;
+    final scheme = Theme.of(context).colorScheme;
+    if (p == null) {
+      // Giữ chỗ trong lúc tải để nội dung bên dưới không bị đẩy xuống đột ngột
+      final loading = rxAsync.isLoading || planAsync.isLoading;
+      return Card(
+        color: scheme.secondaryContainer,
+        margin: const EdgeInsets.only(top: 12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: loading
+              ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
+              : Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        rxAsync.hasError
+                            ? 'Không tải được chỉ tiêu: ${rxAsync.error}'
+                            : 'Không tìm thấy phác đồ này.',
+                        style: TextStyle(color: scheme.onSecondaryContainer),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        ref.invalidate(prescriptionsProvider);
+                        ref.invalidate(todayPlanProvider);
+                      },
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+        ),
+      );
+    }
+    return Card(
+      color: scheme.secondaryContainer,
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Chỉ tiêu bác sĩ giao',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+                if (plan != null)
+                  Text(
+                    '${plan.validReps}/${plan.targetTotalReps} lần',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                  ),
+              ],
+            ),
+            if (plan != null) ...[
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(value: plan.progress, minHeight: 8),
+              ),
+            ],
+            const SizedBox(height: 8),
+            InfoRow(
+              label: 'Khối lượng',
+              value:
+                  '${p.sets} hiệp × ${p.targetReps} lần'
+                  '${p.restSeconds > 0 ? ', nghỉ ${p.restSeconds} giây giữa các hiệp' : ''}',
+            ),
+            InfoRow(
+              label: 'Điểm đạt',
+              value: p.passScore != null
+                  ? 'Từ ${p.passScore!.toStringAsFixed(0)} điểm trở lên'
+                  : 'Theo ngưỡng mặc định của hệ thống',
+            ),
+            InfoRow(
+              label: 'Lịch tập',
+              value:
+                  '${weekdaysLabel(p.weekdays)} · ${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}',
+            ),
+            if (p.notes != null) InfoRow(label: 'Bác sĩ dặn', value: p.notes!),
+            const SizedBox(height: 4),
+            Text(
+              'Chỉ lần tập AI chấm được mới được tính vào chỉ tiêu.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/models/care.dart';
 import '../data/models/exercise.dart';
 import '../data/models/session.dart';
 import '../data/models/user.dart';
@@ -62,6 +63,46 @@ final exerciseDetailProvider = FutureProvider.autoDispose.family<Exercise, int>(
 /// Máy chủ còn sống không (GET /health), dùng khi không tải được tài khoản.
 final serverHealthProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(apiProvider).health(),
+);
+
+/// Id bệnh nhân đang đăng nhập (các API hồ sơ / phác đồ / báo cáo cần id này).
+int _patientId(Ref ref) {
+  final user = ref.watch(authProvider).value;
+  if (user == null) throw StateError('Chưa đăng nhập');
+  return user.id;
+}
+
+/// Hồ sơ bệnh án của tôi.
+final profileProvider = FutureProvider.autoDispose<PatientProfile>(
+  (ref) => ref.watch(apiProvider).profile(_patientId(ref)),
+);
+
+/// Các phác đồ bác sĩ giao (đang áp dụng trước, mới nhất trước).
+final prescriptionsProvider = FutureProvider.autoDispose<List<Prescription>>((ref) async {
+  final list = await ref.watch(apiProvider).prescriptions(_patientId(ref));
+  final today = DateTime.now();
+  return list..sort((a, b) {
+    final cur = (b.isCurrent(today) ? 1 : 0) - (a.isCurrent(today) ? 1 : 0);
+    return cur != 0 ? cur : b.startDate.compareTo(a.startDate);
+  });
+});
+
+/// Một phác đồ theo id (lấy từ danh sách phác đồ).
+final prescriptionProvider = FutureProvider.autoDispose.family<Prescription?, int>((ref, id) async {
+  final list = await ref.watch(prescriptionsProvider.future);
+  return list.where((p) => p.id == id).firstOrNull;
+});
+
+/// Kế hoạch tập hôm nay kèm tiến độ.
+final todayPlanProvider = FutureProvider.autoDispose<List<PlanItem>>(
+  (ref) => ref.watch(apiProvider).todayPlan(),
+);
+
+/// Khoảng ngày của báo cáo tiến độ.
+typedef ReportRange = ({DateTime from, DateTime to});
+
+final reportProvider = FutureProvider.autoDispose.family<PatientReport, ReportRange>(
+  (ref, range) => ref.watch(apiProvider).report(_patientId(ref), from: range.from, to: range.to),
 );
 
 /// Tên bài theo mã, để hiển thị trong lịch sử.
@@ -163,6 +204,9 @@ void invalidateSessions(WidgetRef ref) {
   ref.invalidate(recentSessionsProvider);
   ref.invalidate(historyListProvider);
   ref.invalidate(sessionDetailProvider);
+  // Lần tập hợp lệ được cộng vào kế hoạch ngày và báo cáo
+  ref.invalidate(todayPlanProvider);
+  ref.invalidate(reportProvider);
 }
 
 /// Cài đặt riêng trên máy (không phải dữ liệu backend).

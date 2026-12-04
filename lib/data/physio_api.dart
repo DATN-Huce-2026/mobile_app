@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../core/config/app_config.dart';
 import '../core/storage/token_storage.dart';
+import 'models/care.dart';
 import 'models/exercise.dart';
 import 'models/session.dart';
 import 'models/user.dart';
@@ -15,8 +16,8 @@ class PhysioApi {
             BaseOptions(
               baseUrl: AppConfig.apiBaseUrl,
               connectTimeout: const Duration(seconds: 10),
-              // Chấm AI một lần tập / upload video có thể mất vài chục giây
-              receiveTimeout: const Duration(seconds: 90),
+              // Tải dữ liệu thường: mạng treo thì báo lỗi sớm
+              receiveTimeout: const Duration(seconds: 20),
               sendTimeout: const Duration(seconds: 120),
             ),
           ) {
@@ -38,6 +39,9 @@ class PhysioApi {
 
   final Dio _dio;
   final TokenStorage _tokens;
+
+  /// Chấm AI / upload video có thể mất vài chục giây.
+  static final _slow = Options(receiveTimeout: const Duration(seconds: 90));
 
   Future<T> _call<T>(Future<T> Function() fn) async {
     try {
@@ -122,6 +126,45 @@ class PhysioApi {
     return Exercise.fromJson(r.data as Map<String, dynamic>);
   });
 
+  /// Ghép đường dẫn tương đối của backend (ảnh/video hướng dẫn) thành link đầy đủ.
+  String resolveUrl(String url) =>
+      url.startsWith('http') ? url : Uri.parse(_dio.options.baseUrl).resolve(url).toString();
+
+  // ---------- Hồ sơ & phác đồ ----------
+
+  /// Hồ sơ bệnh án của bệnh nhân [patientId] (chính mình).
+  Future<PatientProfile> profile(int patientId) => _call(() async {
+    final r = await _dio.get('/api/patients/$patientId/profile');
+    return PatientProfile.fromJson(r.data as Map<String, dynamic>);
+  });
+
+  /// Tất cả phác đồ (đang áp dụng và đã kết thúc).
+  Future<List<Prescription>> prescriptions(int patientId) => _call(() async {
+    final r = await _dio.get('/api/patients/$patientId/prescriptions');
+    return [
+      for (final p in (r.data as List).cast<Map<String, dynamic>>()) Prescription.fromJson(p),
+    ];
+  });
+
+  /// Kế hoạch tập trong ngày [day] (mặc định hôm nay theo giờ Việt Nam).
+  Future<List<PlanItem>> todayPlan({DateTime? day}) => _call(() async {
+    final r = await _dio.get(
+      '/api/prescriptions/me/today',
+      queryParameters: {if (day != null) 'day': apiDate(day)},
+    );
+    return [for (final p in (r.data as List).cast<Map<String, dynamic>>()) PlanItem.fromJson(p)];
+  });
+
+  /// Báo cáo tiến độ từ [from] tới [to] (tối đa 93 ngày).
+  Future<PatientReport> report(int patientId, {required DateTime from, required DateTime to}) =>
+      _call(() async {
+        final r = await _dio.get(
+          '/api/patients/$patientId/report',
+          queryParameters: {'from': apiDate(from), 'to': apiDate(to)},
+        );
+        return PatientReport.fromJson(r.data as Map<String, dynamic>);
+      });
+
   // ---------- Buổi tập ----------
 
   /// Lịch sử buổi tập, mới nhất trước. [cursor] = số bản ghi bỏ qua (skip).
@@ -172,36 +215,53 @@ class PhysioApi {
     );
   });
 
-  /// Mở buổi tập realtime cho bài [exerciseCode].
-  Future<WorkoutSession> startSession(String exerciseCode) => _call(() async {
-    final r = await _dio.post('/api/sessions', data: {'expected_exercise_code': exerciseCode});
-    return WorkoutSession.fromJson(r.data as Map<String, dynamic>);
-  });
+  /// Mở buổi tập realtime cho bài [exerciseCode]. Có [prescriptionId] thì buổi tập được
+  /// tính vào kế hoạch ngày, backend tự lấy bài và ngưỡng điểm từ phác đồ.
+  Future<WorkoutSession> startSession(String exerciseCode, {int? prescriptionId}) =>
+      _call(() async {
+        final r = await _dio.post(
+          '/api/sessions',
+          data: prescriptionId != null
+              ? {'prescription_id': prescriptionId}
+              : {'expected_exercise_code': exerciseCode},
+        );
+        return WorkoutSession.fromJson(r.data as Map<String, dynamic>);
+      });
 
   /// Gửi một lần tập (chuỗi khung xương), AI chấm và trả kết quả ngay.
   Future<AttemptAssessment> submitAttempt(int sessionId, AttemptPayload payload) => _call(() async {
-    final r = await _dio.post('/api/sessions/$sessionId/attempts', data: payload.toJson());
+    final r = await _dio.post(
+      '/api/sessions/$sessionId/attempts',
+      data: payload.toJson(),
+      options: _slow,
+    );
     return AttemptAssessment.fromApi(r.data['attempt'] as Map<String, dynamic>);
   });
 
   Future<WorkoutSession> completeSession(int sessionId) => _call(() async {
-    final r = await _dio.post('/api/sessions/$sessionId/complete');
+    final r = await _dio.post('/api/sessions/$sessionId/complete', options: _slow);
     return WorkoutSession.fromJson(r.data as Map<String, dynamic>);
   });
 
-  /// Upload video một lần tập của bài [exerciseCode]; server chấm ngầm (`status = processing`).
+  /// Upload video một lần tập của bài [exerciseCode] (hoặc theo phác đồ [prescriptionId]);
+  /// server chấm ngầm (`status = processing`).
   Future<WorkoutSession> uploadVideo(
     String filePath, {
     required String exerciseCode,
+    int? prescriptionId,
     void Function(double progress)? onProgress,
   }) => _call(() async {
     final form = FormData.fromMap({
       'file': await MultipartFile.fromFile(filePath),
-      'expected_exercise_code': exerciseCode,
+      if (prescriptionId != null)
+        'prescription_id': '$prescriptionId'
+      else
+        'expected_exercise_code': exerciseCode,
     });
     final r = await _dio.post(
       '/api/sessions/video',
       data: form,
+      options: _slow,
       onSendProgress: (sent, total) {
         if (total > 0) onProgress?.call(sent / total);
       },

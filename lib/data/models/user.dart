@@ -12,7 +12,7 @@ class AppUser {
   final int id;
   final String username;
   final String fullName;
-  final String role; // patient | admin
+  final String role; // patient | doctor | admin
   final bool isActive;
   final DateTime? createdAt;
 

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../data/models/care.dart';
 import '../../data/models/session.dart';
 import '../../shared/widgets.dart';
 import '../exercises/video_player_view.dart';
@@ -100,12 +101,21 @@ class _Body extends ConsumerWidget {
     final name = code == null
         ? 'Chưa nhận ra bài'
         : (ref.watch(exerciseNamesProvider)[code] ?? code);
+    // Mô tả lỗi hay gặp của bài (Error1..3) để bù khi AI không trả mô tả
+    final commonErrors =
+        ref
+            .watch(exercisesProvider)
+            .value
+            ?.where((e) => e.code == code)
+            .firstOrNull
+            ?.commonErrors ??
+        const <String, String>{};
 
     // Lỗi gặp nhiều nhất theo mô tả lỗi của AI
     final errors = <String, int>{};
     for (final a in s.attempts) {
       if (a.passed == false) {
-        final key = a.description ?? a.message ?? 'Sai động tác';
+        final key = a.description ?? commonErrors[a.errorType] ?? a.message ?? 'Sai động tác';
         errors[key] = (errors[key] ?? 0) + 1;
       }
     }
@@ -126,6 +136,17 @@ class _Body extends ConsumerWidget {
                   style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 Text('${fmtDateTime(s.createdAt)} · ${s.mode.label}', style: t.bodySmall),
+                if (s.prescriptionId != null) ...[
+                  const SizedBox(height: 8),
+                  Chip(
+                    label: Text(
+                      s.passScore != null
+                          ? 'Theo phác đồ · đạt từ ${s.passScore!.toStringAsFixed(0)} điểm'
+                          : 'Theo phác đồ bác sĩ giao',
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 if (s.status == SessionStatus.processing)
                   Column(
@@ -267,7 +288,7 @@ class _Body extends ConsumerWidget {
               children: [
                 for (final (i, a) in s.attempts.indexed) ...[
                   if (i > 0) const Divider(height: 1, indent: 64),
-                  _AttemptTile(a: a),
+                  _AttemptTile(a: a, commonErrors: commonErrors),
                 ],
               ],
             ),
@@ -282,8 +303,9 @@ class _Body extends ConsumerWidget {
 
 /// Kết quả AI cho một lần tập: Đúng (xanh) / Chưa đúng (đỏ) / Chưa chấm được (xám).
 class _AttemptTile extends StatelessWidget {
-  const _AttemptTile({required this.a});
+  const _AttemptTile({required this.a, this.commonErrors = const {}});
   final AttemptAssessment a;
+  final Map<String, String> commonErrors;
 
   @override
   Widget build(BuildContext context) {
@@ -293,10 +315,19 @@ class _AttemptTile extends StatelessWidget {
       false => (AppColors.danger, Icons.cancel),
       null => (muted, Icons.help_outline),
     };
+    final error = a.passed == false
+        ? (a.message ?? a.description ?? commonErrors[a.errorType] ?? 'Sai động tác')
+        : null;
     final lines = <String>[
-      if (a.passed == false) a.message ?? a.description ?? 'Sai động tác',
+      ?error,
+      if (a.passed == false && (a.bodyPart != null || a.severity != null))
+        [
+          if (a.bodyPart != null) bodyPartLabel(a.bodyPart!),
+          if (a.severity != null) severityLabel(a.severity!),
+        ].join(' · '),
       if (a.skipped) a.skippedReason!,
-      if (!a.skipped && a.warnings.isNotEmpty) a.warnings.first,
+      // AI có thể lặp lại mô tả lỗi trong warnings
+      if (!a.skipped && a.warnings.isNotEmpty && a.warnings.first != error) a.warnings.first,
     ];
     return ListTile(
       leading: CircleAvatar(

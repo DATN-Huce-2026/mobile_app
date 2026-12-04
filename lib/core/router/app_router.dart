@@ -10,7 +10,9 @@ import '../../features/history/history_screen.dart';
 import '../../features/history/session_result_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/home/main_shell.dart';
+import '../../features/profile/prescriptions_screen.dart';
 import '../../features/profile/profile_screen.dart';
+import '../../features/progress/progress_screen.dart';
 import '../../features/training/training_screen.dart';
 import '../providers.dart';
 
@@ -46,18 +48,29 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/history', builder: (_, _) => const HistoryScreen())],
           ),
           StatefulShellBranch(
+            routes: [GoRoute(path: '/progress', builder: (_, _) => const ProgressScreen())],
+          ),
+          StatefulShellBranch(
             routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())],
           ),
         ],
       ),
       GoRoute(
         path: '/exercise/:id',
-        builder: (_, s) => ExerciseDetailScreen(exerciseId: int.parse(s.pathParameters['id']!)),
+        // ?rx=<id phác đồ>: tập theo kế hoạch hôm nay
+        builder: (_, s) => ExerciseDetailScreen(
+          exerciseId: int.parse(s.pathParameters['id']!),
+          prescriptionId: int.tryParse(s.uri.queryParameters['rx'] ?? ''),
+        ),
       ),
       GoRoute(
         path: '/training/:id',
-        builder: (_, s) => TrainingScreen(exerciseId: int.parse(s.pathParameters['id']!)),
+        builder: (_, s) => TrainingScreen(
+          exerciseId: int.parse(s.pathParameters['id']!),
+          prescriptionId: int.tryParse(s.uri.queryParameters['rx'] ?? ''),
+        ),
       ),
+      GoRoute(path: '/prescriptions', builder: (_, _) => const PrescriptionsScreen()),
       GoRoute(
         path: '/session/:id',
         builder: (_, s) => SessionResultScreen(

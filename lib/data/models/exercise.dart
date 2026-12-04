@@ -6,16 +6,22 @@ class Exercise {
     required this.name,
     this.description,
     this.guideUrl,
+    this.guideImageUrl,
+    this.guideVideoUrl,
+    this.commonErrors = const {},
   });
 
   final int id;
   final String code;
   final String name;
   final String? description;
-  final String? guideUrl; // link video / ảnh hướng dẫn do bác sĩ nhập
+  final String? guideUrl; // link ngoài do admin nhập
+  final String? guideImageUrl; // ảnh hướng dẫn admin upload (đường dẫn tương đối, không cần token)
+  final String? guideVideoUrl; // video hướng dẫn admin upload
+  final Map<String, String> commonErrors; // Error1..3 → mô tả lỗi hay gặp
 
-  /// Link hướng dẫn là file video phát được ngay trong app.
-  bool get hasPlayableVideo {
+  /// Link ngoài là file video phát được ngay trong app.
+  bool get hasPlayableGuideUrl {
     final u = guideUrl?.toLowerCase() ?? '';
     return u.startsWith('http') &&
         (u.endsWith('.mp4') || u.endsWith('.webm') || u.endsWith('.mov') || u.endsWith('.m3u8'));
@@ -26,6 +32,16 @@ class Exercise {
     code: (j['code'] as String).toUpperCase(),
     name: j['name'] as String,
     description: (j['description'] as String?)?.trim(),
-    guideUrl: (j['guide_url'] as String?)?.trim(),
+    guideUrl: _blankToNull(j['guide_url']),
+    guideImageUrl: _blankToNull(j['guide_image_url']),
+    guideVideoUrl: _blankToNull(j['guide_video_url']),
+    commonErrors: {
+      for (final e in ((j['common_errors'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}',
+    },
   );
+}
+
+String? _blankToNull(Object? v) {
+  final s = (v as String?)?.trim();
+  return s == null || s.isEmpty ? null : s;
 }
