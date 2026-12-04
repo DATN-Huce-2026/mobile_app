@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Bien moi truong / bi mat
+.env
+.env.*
+!.env.example
