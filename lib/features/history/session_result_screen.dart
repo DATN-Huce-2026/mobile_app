@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/care.dart';
 import '../../data/models/session.dart';
+import '../../shared/mascot.dart';
 import '../../shared/widgets.dart';
 import '../exercises/video_player_view.dart';
 
@@ -121,108 +122,121 @@ class _Body extends ConsumerWidget {
     }
     final errorList = errors.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
+    final statusColor = switch (s.status) {
+      SessionStatus.completed => AppColors.success,
+      SessionStatus.failed => AppColors.danger,
+      SessionStatus.processing => AppColors.warning,
+      SessionStatus.inProgress => scheme.primary,
+    };
+    final statusIcon = switch (s.status) {
+      SessionStatus.completed => Icons.check_circle_rounded,
+      SessionStatus.failed => Icons.error_rounded,
+      SessionStatus.processing => Icons.hourglass_top_rounded,
+      SessionStatus.inProgress => Icons.pending_rounded,
+    };
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
       children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(22),
             child: Column(
               children: [
                 Text(
                   name,
                   textAlign: TextAlign.center,
-                  style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                 ),
-                Text('${fmtDateTime(s.createdAt)} · ${s.mode.label}', style: t.bodySmall),
+                const SizedBox(height: 4),
+                Text(
+                  '${fmtDateTime(s.createdAt)} · ${s.mode.label}',
+                  style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
                 if (s.prescriptionId != null) ...[
-                  const SizedBox(height: 8),
-                  Chip(
-                    label: Text(
-                      s.passScore != null
-                          ? 'Theo phác đồ · đạt từ ${s.passScore!.toStringAsFixed(0)} điểm'
-                          : 'Theo phác đồ bác sĩ giao',
-                    ),
-                    visualDensity: VisualDensity.compact,
+                  const SizedBox(height: 10),
+                  StatusBadge(
+                    label: s.passScore != null
+                        ? 'Theo phác đồ · đạt từ ${s.passScore!.toStringAsFixed(0)} điểm'
+                        : 'Theo phác đồ bác sĩ giao',
+                    color: scheme.primary,
+                    icon: Icons.assignment_turned_in_outlined,
                   ),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 if (s.status == SessionStatus.processing)
                   Column(
                     children: [
                       const SizedBox(
-                        width: 64,
-                        height: 64,
+                        width: 68,
+                        height: 68,
                         child: CircularProgressIndicator(strokeWidth: 6),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       Text(
                         timedOut
                             ? 'Máy chủ chấm lâu hơn dự kiến. Kéo xuống để tải lại.'
                             : 'AI đang chấm video...',
+                        textAlign: TextAlign.center,
                       ),
                     ],
                   )
                 else
-                  SizedBox(
-                    width: 130,
-                    height: 130,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        CircularProgressIndicator(
-                          value: (score ?? 0) / 100,
-                          strokeWidth: 12,
-                          color: color,
-                          backgroundColor: color.withValues(alpha: 0.15),
-                        ),
-                        Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                score?.toStringAsFixed(0) ?? '–',
-                                style: t.displaySmall?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: color,
-                                ),
-                              ),
-                              Text(
-                                score != null ? gradeOf(score) : 'Chưa có điểm',
-                                style: TextStyle(color: color),
-                              ),
-                            ],
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: (score ?? 0) / 100),
+                    duration: const Duration(milliseconds: 650),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, animVal, _) => SizedBox(
+                      width: 144,
+                      height: 144,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CircularProgressIndicator(
+                            value: animVal,
+                            strokeWidth: 13,
+                            strokeCap: StrokeCap.round,
+                            color: color,
+                            backgroundColor: color.withValues(alpha: 0.14),
                           ),
-                        ),
-                      ],
+                          Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  score != null ? (animVal * 100).round().toString() : '–',
+                                  style: t.displaySmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: color,
+                                  ),
+                                ),
+                                Text(
+                                  score != null ? gradeOf(score) : 'Chưa có điểm',
+                                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                const SizedBox(height: 12),
-                Chip(
-                  avatar: Icon(
-                    switch (s.status) {
-                      SessionStatus.completed => Icons.check_circle,
-                      SessionStatus.failed => Icons.error,
-                      SessionStatus.processing => Icons.hourglass_top,
-                      SessionStatus.inProgress => Icons.pending,
-                    },
-                    color: s.status == SessionStatus.failed ? AppColors.danger : AppColors.success,
-                    size: 18,
-                  ),
-                  label: Text(s.status.label),
-                ),
+                const SizedBox(height: 16),
+                StatusBadge(label: s.status.label, color: statusColor, icon: statusIcon),
               ],
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        _MascotVerdict(s: s, topError: errorList.firstOrNull?.key),
         if (s.status == SessionStatus.failed && s.errorMessage != null) ...[
           const SizedBox(height: 12),
           Card(
             color: scheme.errorContainer,
             child: ListTile(
-              leading: const Icon(Icons.error_outline),
-              title: const Text('Không chấm được'),
+              leading: Icon(Icons.error_outline, color: scheme.error),
+              title: const Text('Không chấm được', style: TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(s.errorMessage!),
             ),
           ),
@@ -232,9 +246,9 @@ class _Body extends ConsumerWidget {
           crossAxisCount: 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 1.7,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.55,
           children: [
             StatTile(label: 'Lần tập đã gửi', value: '${s.totalReps}', icon: Icons.fitness_center),
             StatTile(
@@ -245,7 +259,7 @@ class _Body extends ConsumerWidget {
             StatTile(
               label: 'Lần đạt',
               value: '${s.correctReps}',
-              icon: Icons.verified,
+              icon: Icons.verified_outlined,
               color: AppColors.success,
             ),
             StatTile(
@@ -258,9 +272,30 @@ class _Body extends ConsumerWidget {
         if (s.hasVideo) ...[const SectionTitle('Video đã gửi'), _SessionVideoCard(sessionId: s.id)],
         if (s.notes != null) ...[
           const SectionTitle('Nhận xét của bác sĩ'),
-          Card(
-            color: scheme.primaryContainer,
-            child: Padding(padding: const EdgeInsets.all(16), child: Text(s.notes!)),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: scheme.primary.withValues(alpha: 0.2)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.medical_services_outlined, color: scheme.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    s.notes!,
+                    style: TextStyle(
+                      color: scheme.onPrimaryContainer,
+                      height: 1.4,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
         if (errorList.isNotEmpty) ...[
@@ -268,15 +303,18 @@ class _Body extends ConsumerWidget {
           Card(
             child: Column(
               children: [
-                for (final e in errorList)
+                for (final (i, e) in errorList.indexed) ...[
+                  if (i > 0) const Divider(height: 1, indent: 56),
                   ListTile(
-                    leading: const Icon(Icons.warning_amber, color: AppColors.danger),
+                    leading: const Icon(Icons.warning_amber_rounded, color: AppColors.danger),
                     title: Text(e.key),
-                    trailing: Text(
-                      '${e.value} lần',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    trailing: StatusBadge(
+                      label: '${e.value} lần',
+                      color: AppColors.danger,
+                      compact: true,
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -294,10 +332,51 @@ class _Body extends ConsumerWidget {
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        FilledButton(onPressed: () => context.go('/home'), child: const Text('Về trang chủ')),
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          onPressed: () => context.go('/home'),
+          icon: const Icon(Icons.home_outlined),
+          label: const Text('Về trang chủ'),
+        ),
       ],
     );
+  }
+}
+
+/// Bin nhận xét kết quả buổi tập.
+class _MascotVerdict extends StatelessWidget {
+  const _MascotVerdict({required this.s, this.topError});
+  final WorkoutSession s;
+  final String? topError;
+
+  (MascotMood, String) _say() {
+    final score = s.score;
+    if (s.status == SessionStatus.processing) {
+      return (MascotMood.waiting, 'Bin đang chờ AI chấm video cùng bạn...');
+    }
+    if (s.status == SessionStatus.failed) {
+      return (MascotMood.sad, 'Lần này chưa chấm được. Mình quay lại rõ hơn rồi thử lại nhé!');
+    }
+    if (score == null) {
+      return (
+        MascotMood.waiting,
+        'AI chưa chấm được lần tập nào. Lần sau đứng trọn trong khung hình nhé!',
+      );
+    }
+    final hint = topError == null ? '' : ' Lưu ý: $topError.';
+    if (score >= 80) {
+      return (MascotMood.happy, 'Xuất sắc! ${score.round()} điểm, Bin tự hào về bạn lắm!');
+    }
+    if (score >= (s.passScore ?? 50)) {
+      return (MascotMood.cheering, 'Đạt rồi! Tập đều thêm chút nữa là lên điểm Tốt.$hint');
+    }
+    return (MascotMood.cheering, 'Gần được rồi, đừng nản nhé!$hint');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (mood, text) = _say();
+    return MascotSays(mood: mood, text: text);
   }
 }
 
@@ -311,9 +390,9 @@ class _AttemptTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final (color, icon) = switch (a.passed) {
-      true => (AppColors.success, Icons.check_circle),
-      false => (AppColors.danger, Icons.cancel),
-      null => (muted, Icons.help_outline),
+      true => (AppColors.success, Icons.check_circle_rounded),
+      false => (AppColors.danger, Icons.cancel_rounded),
+      null => (muted, Icons.help_outline_rounded),
     };
     final error = a.passed == false
         ? (a.message ?? a.description ?? commonErrors[a.errorType] ?? 'Sai động tác')
@@ -331,7 +410,7 @@ class _AttemptTile extends StatelessWidget {
     ];
     return ListTile(
       leading: CircleAvatar(
-        backgroundColor: color.withValues(alpha: 0.15),
+        backgroundColor: color.withValues(alpha: 0.14),
         child: Icon(icon, color: color),
       ),
       title: Text(
@@ -340,7 +419,7 @@ class _AttemptTile extends StatelessWidget {
           false => 'Chưa đúng',
           null => 'Chưa chấm được',
         }}',
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        style: const TextStyle(fontWeight: FontWeight.w700),
       ),
       subtitle: lines.isEmpty ? null : Text(lines.join('\n')),
       isThreeLine: lines.length > 1,
@@ -379,13 +458,23 @@ class _SessionVideoCardState extends ConsumerState<_SessionVideoCard> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     if (!_open) {
       return Card(
+        clipBehavior: Clip.antiAlias,
         child: ListTile(
-          leading: const Icon(Icons.play_circle_outline),
-          title: const Text('Xem lại video'),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.play_circle_outline_rounded, color: scheme.primary),
+          ),
+          title: const Text('Xem lại video', style: TextStyle(fontWeight: FontWeight.w700)),
           subtitle: const Text('Video bạn đã gửi cho AI chấm'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => setState(() => _open = true),
         ),
       );
