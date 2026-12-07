@@ -61,26 +61,39 @@ class _Body extends ConsumerWidget {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
             children: [
               if (guideVideo != null)
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(18),
                   child: VideoPlayerView(url: guideVideo),
                 )
               else if (ex.guideImageUrl != null)
                 _GuideImage(url: api.resolveUrl(ex.guideImageUrl!)),
               const SizedBox(height: 16),
-              Text(ex.name, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Chip(label: Text('Mã AI: ${ex.code}')),
+              Text(ex.name, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  StatusBadge(
+                    label: 'Mã AI: ${ex.code}',
+                    color: scheme.primary,
+                    icon: Icons.smart_toy_outlined,
+                  ),
+                  if (prescriptionId != null)
+                    StatusBadge(
+                      label: 'Theo phác đồ',
+                      color: scheme.secondary,
+                      icon: Icons.assignment_turned_in_outlined,
+                    ),
+                ],
               ),
               if (prescriptionId != null) _PrescriptionCard(prescriptionId: prescriptionId!),
               if (ex.description?.isNotEmpty ?? false) ...[
                 const SectionTitle('Mô tả'),
-                Text(ex.description!),
+                Text(ex.description!, style: t.bodyMedium?.copyWith(height: 1.45)),
               ],
               if (guideVideo != null && ex.guideImageUrl != null) ...[
                 const SectionTitle('Ảnh hướng dẫn'),
@@ -93,8 +106,10 @@ class _Body extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: Column(
                       children: [
-                        for (final e in ex.commonErrors.entries)
+                        for (final (i, e) in ex.commonErrors.entries.indexed) ...[
+                          if (i > 0) const Divider(height: 1),
                           InfoRow(label: errorTypeLabel(e.key), value: e.value),
+                        ],
                       ],
                     ),
                   ),
@@ -103,6 +118,7 @@ class _Body extends ConsumerWidget {
               if (guide != null && guide != guideVideo) ...[
                 const SectionTitle('Hướng dẫn'),
                 Card(
+                  clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     leading: const Icon(Icons.link),
                     title: Text(guide, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -115,36 +131,59 @@ class _Body extends ConsumerWidget {
                 ),
               ],
               const SectionTitle('Cách AI chấm điểm'),
-              Text(
-                'Mỗi lần tập dài ${AppConfig.minAttemptSeconds.toStringAsFixed(0)}–'
-                '${AppConfig.maxAttemptSeconds.toStringAsFixed(0)} giây: đứng yên khoảng 1 giây, '
-                'thực hiện động tác rồi trở về tư thế ban đầu. Camera cần thấy rõ từ đầu tới mũi chân.',
-                style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 20, color: scheme.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Mỗi lần tập dài ${AppConfig.minAttemptSeconds.toStringAsFixed(0)}–'
+                        '${AppConfig.maxAttemptSeconds.toStringAsFixed(0)} giây: đứng yên khoảng 1 giây, '
+                        'thực hiện động tác rồi trở về tư thế ban đầu. Camera cần thấy rõ từ đầu tới mũi chân.',
+                        style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-              children: [
-                FilledButton.icon(
-                  icon: const Icon(Icons.videocam),
-                  label: const Text('Tập với camera AI'),
-                  onPressed: () async {
-                    final ok = await showCameraSetupSheet(context);
-                    if (ok == true && context.mounted) context.push(_trainingPath);
-                  },
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.video_file_outlined),
-                  label: const Text('Quay video gửi chấm'),
-                  onPressed: () => _recordAndUpload(context, ref),
-                ),
-              ],
+        Container(
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45))),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.icon(
+                    icon: const Icon(Icons.videocam_rounded),
+                    label: const Text('Tập với camera AI'),
+                    onPressed: () async {
+                      final ok = await showCameraSetupSheet(context);
+                      if (ok == true && context.mounted) context.push(_trainingPath);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.video_file_outlined),
+                    label: const Text('Quay video gửi chấm'),
+                    onPressed: () => _recordAndUpload(context, ref),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -264,7 +303,7 @@ class _GuideImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: Image.network(
         url,
         fit: BoxFit.cover,
@@ -299,8 +338,8 @@ class _PrescriptionCard extends ConsumerWidget {
       // Giữ chỗ trong lúc tải để nội dung bên dưới không bị đẩy xuống đột ngột
       final loading = rxAsync.isLoading || planAsync.isLoading;
       return Card(
-        color: scheme.secondaryContainer,
-        margin: const EdgeInsets.only(top: 12),
+        color: scheme.secondaryContainer.withValues(alpha: 0.7),
+        margin: const EdgeInsets.only(top: 14),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: loading
@@ -327,68 +366,68 @@ class _PrescriptionCard extends ConsumerWidget {
         ),
       );
     }
-    return Card(
-      color: scheme.secondaryContainer,
-      margin: const EdgeInsets.only(top: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Chỉ tiêu bác sĩ giao',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSecondaryContainer,
-                    ),
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: scheme.secondary.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Chỉ tiêu bác sĩ giao',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: scheme.onSecondaryContainer,
                   ),
                 ),
-                if (plan != null)
-                  Text(
-                    '${plan.validReps}/${plan.targetTotalReps} lần',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSecondaryContainer,
-                    ),
-                  ),
-              ],
-            ),
-            if (plan != null) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(value: plan.progress, minHeight: 8),
               ),
+              if (plan != null)
+                StatusBadge(
+                  label: '${plan.validReps}/${plan.targetTotalReps} lần',
+                  color: scheme.primary,
+                  compact: true,
+                ),
             ],
-            const SizedBox(height: 8),
-            InfoRow(
-              label: 'Khối lượng',
-              value:
-                  '${p.sets} hiệp × ${p.targetReps} lần'
-                  '${p.restSeconds > 0 ? ', nghỉ ${p.restSeconds} giây giữa các hiệp' : ''}',
-            ),
-            InfoRow(
-              label: 'Điểm đạt',
-              value: p.passScore != null
-                  ? 'Từ ${p.passScore!.toStringAsFixed(0)} điểm trở lên'
-                  : 'Theo ngưỡng mặc định của hệ thống',
-            ),
-            InfoRow(
-              label: 'Lịch tập',
-              value:
-                  '${weekdaysLabel(p.weekdays)} · ${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}',
-            ),
-            if (p.notes != null) InfoRow(label: 'Bác sĩ dặn', value: p.notes!),
-            const SizedBox(height: 4),
-            Text(
-              'Chỉ lần tập AI chấm được mới được tính vào chỉ tiêu.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+          ),
+          if (plan != null) ...[
+            const SizedBox(height: 10),
+            AnimatedProgressBar(value: plan.progress, height: 8),
           ],
-        ),
+          const SizedBox(height: 10),
+          InfoRow(
+            label: 'Khối lượng',
+            value:
+                '${p.sets} hiệp × ${p.targetReps} lần'
+                '${p.restSeconds > 0 ? ', nghỉ ${p.restSeconds} giây giữa các hiệp' : ''}',
+          ),
+          InfoRow(
+            label: 'Điểm đạt',
+            value: p.passScore != null
+                ? 'Từ ${p.passScore!.toStringAsFixed(0)} điểm trở lên'
+                : 'Theo ngưỡng mặc định của hệ thống',
+          ),
+          InfoRow(
+            label: 'Lịch tập',
+            value:
+                '${weekdaysLabel(p.weekdays)} · ${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}',
+          ),
+          if (p.notes != null) InfoRow(label: 'Bác sĩ dặn', value: p.notes!),
+          const SizedBox(height: 4),
+          Text(
+            'Chỉ lần tập AI chấm được mới được tính vào chỉ tiêu.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: scheme.onSecondaryContainer.withValues(alpha: 0.8),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -42,13 +42,52 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  int get _extraFilterCount =>
+      (_filter.exerciseCode != null ? 1 : 0) + (_filter.status != null ? 1 : 0);
+
+  Future<void> _openFilterSheet(Map<String, String> names) async {
+    final result = await showModalBottomSheet<HistoryFilter>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _FilterSheet(initial: _filter, names: names),
+    );
+    if (result != null && mounted) {
+      _setFilter(result);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final history = ref.watch(historyListProvider(_filter));
     final names = ref.watch(exerciseNamesProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final hasAnyFilter =
+        _filter.exerciseCode != null || _filter.mode != null || _filter.status != null;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Lịch sử tập luyện')),
+      appBar: AppBar(
+        title: const Text('Lịch sử tập luyện'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Badge(
+              isLabelVisible: _extraFilterCount > 0,
+              label: Text('$_extraFilterCount'),
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () => _openFilterSheet(names),
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: const Text('Lọc'),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(historyListProvider(_filter));
@@ -59,72 +98,64 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               sliver: SliverToBoxAdapter(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    DropdownButtonFormField<String?>(
-                      key: ValueKey(names.length), // cập nhật khi tải xong danh sách bài
-                      initialValue: names.containsKey(_filter.exerciseCode)
-                          ? _filter.exerciseCode
-                          : null,
-                      decoration: const InputDecoration(
-                        labelText: 'Bài tập',
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                      items: [
-                        const DropdownMenuItem(value: null, child: Text('Tất cả bài tập')),
-                        for (final e in names.entries)
-                          DropdownMenuItem(value: e.key, child: Text(e.value)),
-                      ],
-                      onChanged: (v) =>
-                          _setFilter((exerciseCode: v, mode: _filter.mode, status: _filter.status)),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<SessionMode?>(
-                            initialValue: _filter.mode,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Hình thức',
-                              contentPadding: EdgeInsets.symmetric(horizontal: 12),
-                            ),
-                            items: [
-                              const DropdownMenuItem(value: null, child: Text('Tất cả')),
-                              for (final m in SessionMode.values)
-                                DropdownMenuItem(value: m, child: Text(m.label)),
-                            ],
-                            onChanged: (v) => _setFilter((
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          // Chọn một trong các hình thức: màu nền đã thể hiện lựa chọn
+                          FilterChip(
+                            showCheckmark: false,
+                            label: const Text('Tất cả hình thức'),
+                            selected: _filter.mode == null,
+                            onSelected: (_) => _setFilter((
                               exerciseCode: _filter.exerciseCode,
-                              mode: v,
+                              mode: null,
                               status: _filter.status,
                             )),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: DropdownButtonFormField<SessionStatus?>(
-                            initialValue: _filter.status,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Trạng thái',
-                              contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                          const SizedBox(width: 8),
+                          for (final m in SessionMode.values) ...[
+                            FilterChip(
+                              showCheckmark: false,
+                              label: Text(m.label),
+                              selected: _filter.mode == m,
+                              onSelected: (selected) => _setFilter((
+                                exerciseCode: _filter.exerciseCode,
+                                mode: selected ? m : null,
+                                status: _filter.status,
+                              )),
                             ),
-                            items: [
-                              const DropdownMenuItem(value: null, child: Text('Tất cả')),
-                              for (final st in SessionStatus.values)
-                                DropdownMenuItem(value: st, child: Text(st.label)),
-                            ],
-                            onChanged: (v) => _setFilter((
-                              exerciseCode: _filter.exerciseCode,
-                              mode: _filter.mode,
-                              status: v,
-                            )),
-                          ),
-                        ),
-                      ],
+                            const SizedBox(width: 8),
+                          ],
+                          if (_filter.exerciseCode != null) ...[
+                            InputChip(
+                              label: Text(
+                                names[_filter.exerciseCode] ?? _filter.exerciseCode!,
+                              ),
+                              onDeleted: () => _setFilter((
+                                exerciseCode: null,
+                                mode: _filter.mode,
+                                status: _filter.status,
+                              )),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          if (_filter.status != null)
+                            InputChip(
+                              label: Text(_filter.status!.label),
+                              onDeleted: () => _setFilter((
+                                exerciseCode: _filter.exerciseCode,
+                                mode: _filter.mode,
+                                status: null,
+                              )),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -143,11 +174,21 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ),
               ],
               data: (page) => page.items.isEmpty
-                  ? const [
+                  ? [
                       SliverToBoxAdapter(
                         child: EmptyView(
-                          icon: Icons.history,
-                          message: 'Không có buổi tập nào phù hợp.',
+                          icon: Icons.history_rounded,
+                          title: 'Chưa có buổi tập phù hợp',
+                          message: hasAnyFilter
+                              ? 'Thử bỏ bớt điều kiện lọc để xem thêm kết quả.'
+                              : 'Các buổi tập sau khi hoàn thành sẽ hiển thị tại đây.',
+                          action: hasAnyFilter
+                              ? FilledButton.tonalIcon(
+                                  onPressed: () => _setFilter(noHistoryFilter),
+                                  icon: const Icon(Icons.filter_alt_off_outlined),
+                                  label: const Text('Xoá bộ lọc'),
+                                )
+                              : null,
                         ),
                       ),
                     ]
@@ -172,12 +213,103 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         ),
                       ),
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                         sliver: SliverToBoxAdapter(
-                          child: _Footer(page: page, filter: _filter),
+                          child: _Footer(page: page, filter: _filter, mutedColor: scheme.onSurfaceVariant),
                         ),
                       ),
                     ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterSheet extends StatefulWidget {
+  const _FilterSheet({required this.initial, required this.names});
+  final HistoryFilter initial;
+  final Map<String, String> names;
+
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  late String? _exerciseCode = widget.names.containsKey(widget.initial.exerciseCode)
+      ? widget.initial.exerciseCode
+      : null;
+  late SessionMode? _mode = widget.initial.mode;
+  late SessionStatus? _status = widget.initial.status;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Lọc lịch sử tập luyện',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _exerciseCode = null;
+                    _mode = null;
+                    _status = null;
+                  }),
+                  child: const Text('Đặt lại'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: _exerciseCode,
+              decoration: const InputDecoration(labelText: 'Bài tập'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Tất cả bài tập')),
+                for (final e in widget.names.entries)
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+              ],
+              onChanged: (v) => setState(() => _exerciseCode = v),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<SessionMode?>(
+              initialValue: _mode,
+              decoration: const InputDecoration(labelText: 'Hình thức'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Tất cả hình thức')),
+                for (final m in SessionMode.values)
+                  DropdownMenuItem(value: m, child: Text(m.label)),
+              ],
+              onChanged: (v) => setState(() => _mode = v),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<SessionStatus?>(
+              initialValue: _status,
+              decoration: const InputDecoration(labelText: 'Trạng thái'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Tất cả trạng thái')),
+                for (final st in SessionStatus.values)
+                  DropdownMenuItem(value: st, child: Text(st.label)),
+              ],
+              onChanged: (v) => setState(() => _status = v),
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () => Navigator.pop<HistoryFilter>(
+                context,
+                (exerciseCode: _exerciseCode, mode: _mode, status: _status),
+              ),
+              child: const Text('Áp dụng bộ lọc'),
             ),
           ],
         ),
@@ -198,22 +330,27 @@ class _DayHeader extends StatelessWidget {
         ? 'Hôm nay'
         : d == today.subtract(const Duration(days: 1))
         ? 'Hôm qua'
-        : DateFormat('EEEE, dd/MM/yyyy', 'vi').format(d);
+        : _capitalize(DateFormat('EEEE, dd/MM/yyyy', 'vi').format(d));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }
+
+  static String _capitalize(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 }
 
 class _Footer extends ConsumerWidget {
-  const _Footer({required this.page, required this.filter});
+  const _Footer({required this.page, required this.filter, required this.mutedColor});
   final HistoryPage page;
   final HistoryFilter filter;
+  final Color mutedColor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -239,7 +376,7 @@ class _Footer extends ConsumerWidget {
       child: Text(
         'Đã hiển thị tất cả ${page.items.length} buổi tập',
         textAlign: TextAlign.center,
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+        style: TextStyle(color: mutedColor, fontSize: 12),
       ),
     );
   }

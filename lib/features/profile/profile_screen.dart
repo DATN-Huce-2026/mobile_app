@@ -3,12 +3,35 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/providers.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/care.dart';
 import '../../shared/widgets.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Đăng xuất?'),
+        content: const Text('Bạn sẽ cần đăng nhập lại để tiếp tục tập luyện và xem phác đồ.'),
+        actions: [
+          DialogActions(
+            cancelText: 'Huỷ',
+            confirmText: 'Đăng xuất',
+            confirmColor: Theme.of(context).colorScheme.error,
+            onCancel: () => Navigator.pop(c, false),
+            onConfirm: () => Navigator.pop(c, true),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ref.read(authProvider.notifier).logout();
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,111 +50,162 @@ class ProfileScreen extends ConsumerWidget {
               .catchError((_) => const PatientProfile(patientId: 0));
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
           children: [
             if (user != null)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 30,
-                        backgroundColor: scheme.primaryContainer,
-                        child: Text(
-                          user.fullName.trim().split(' ').last.characters.firstOrNull ?? '?',
-                          style: TextStyle(fontSize: 24, color: scheme.onPrimaryContainer),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              user.fullName,
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                            ),
-                            Text('Tài khoản: ${user.username}'),
-                            if (user.createdAt != null)
-                              Text(
-                                'Ngày tạo: ${fmtDate(user.createdAt!)}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                          ],
-                        ),
-                      ),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      scheme.primaryContainer,
+                      scheme.primary.withValues(alpha: 0.16),
                     ],
                   ),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: scheme.primary.withValues(alpha: 0.18)),
                 ),
-              ),
-            const SectionTitle('Hồ sơ bệnh án'),
-            const _MedicalCard(),
-            const SectionTitle('Điều trị'),
-            Card(
-              child: ListTile(
-                title: const Text('Phác đồ của tôi'),
-                subtitle: const _PrescriptionCount(),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/prescriptions'),
-              ),
-            ),
-            const SectionTitle('Cài đặt'),
-            if (settings != null)
-              Card(
-                child: Column(
+                child: Row(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.all(16),
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        color: scheme.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: scheme.primary.withValues(alpha: 0.35), width: 2),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        user.fullName.trim().split(' ').last.characters.firstOrNull?.toUpperCase() ??
+                            '?',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
-                            children: [
-                              Icon(Icons.palette_outlined),
-                              SizedBox(width: 16),
-                              Text('Giao diện', style: TextStyle(fontSize: 16)),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: SegmentedButton<ThemeMode>(
-                              segments: const [
-                                ButtonSegment(
-                                  value: ThemeMode.system,
-                                  icon: Icon(Icons.brightness_auto),
-                                  label: Text('Hệ thống'),
-                                ),
-                                ButtonSegment(
-                                  value: ThemeMode.light,
-                                  icon: Icon(Icons.light_mode),
-                                  label: Text('Sáng'),
-                                ),
-                                ButtonSegment(
-                                  value: ThemeMode.dark,
-                                  icon: Icon(Icons.dark_mode),
-                                  label: Text('Tối'),
-                                ),
-                              ],
-                              selected: {settings.themeMode},
-                              onSelectionChanged: (s) => ref
-                                  .read(settingsProvider.notifier)
-                                  .save(settings.copyWith(themeMode: s.first)),
+                          Text(
+                            user.fullName,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: scheme.onPrimaryContainer,
                             ),
                           ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Tài khoản: ${user.username}',
+                            style: TextStyle(
+                              color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          if (user.createdAt != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'Tham gia từ ${fmtDate(user.createdAt!)}',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: scheme.onPrimaryContainer.withValues(alpha: 0.75),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
+            const SectionTitle('Hồ sơ bệnh án'),
+            const _MedicalCard(),
+            const SectionTitle('Điều trị'),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(Icons.assignment_outlined, color: scheme.primary),
+                ),
+                title: const Text(
+                  'Phác đồ của tôi',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const _PrescriptionCount(),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/prescriptions'),
+              ),
+            ),
+            const SectionTitle('Cài đặt'),
+            if (settings != null)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.palette_outlined, color: scheme.primary),
+                          const SizedBox(width: 12),
+                          const Text(
+                            'Giao diện hiển thị',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<ThemeMode>(
+                          segments: const [
+                            ButtonSegment(
+                              value: ThemeMode.system,
+                              icon: Icon(Icons.brightness_auto_outlined),
+                              label: Text('Hệ thống'),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.light,
+                              icon: Icon(Icons.light_mode_outlined),
+                              label: Text('Sáng'),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.dark,
+                              icon: Icon(Icons.dark_mode_outlined),
+                              label: Text('Tối'),
+                            ),
+                          ],
+                          selected: {settings.themeMode},
+                          onSelectionChanged: (s) => ref
+                              .read(settingsProvider.notifier)
+                              .save(settings.copyWith(themeMode: s.first)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             const SizedBox(height: 24),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: scheme.error),
-              icon: const Icon(Icons.logout),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: scheme.error,
+                side: BorderSide(color: scheme.error.withValues(alpha: 0.45)),
+              ),
+              icon: const Icon(Icons.logout_rounded),
               label: const Text('Đăng xuất'),
-              onPressed: () => ref.read(authProvider.notifier).logout(),
+              onPressed: () => _confirmLogout(context, ref),
             ),
           ],
         ),
@@ -146,6 +220,7 @@ class _MedicalCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
     return ref
         .watch(profileProvider)
         .when(
@@ -160,10 +235,44 @@ class _MedicalCard extends ConsumerWidget {
           ),
           data: (p) => Card(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.all(16),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InfoRow(label: 'Bác sĩ phụ trách', value: p.doctorName ?? 'Chưa được phân công'),
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(Icons.medical_services_outlined, color: scheme.primary),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Bác sĩ phụ trách',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            Text(
+                              p.doctorName ?? 'Chưa được phân công',
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  const Divider(height: 1),
+                  const SizedBox(height: 6),
                   if (p.isEmpty)
                     const InfoRow(label: 'Hồ sơ', value: 'Bác sĩ chưa cập nhật hồ sơ bệnh án.')
                   else ...[
@@ -172,8 +281,51 @@ class _MedicalCard extends ConsumerWidget {
                       InfoRow(label: 'Tiền sử chấn thương', value: p.injuryHistory!),
                     if (p.treatmentGoals != null)
                       InfoRow(label: 'Mục tiêu điều trị', value: p.treatmentGoals!),
-                    if (p.safetyNotes != null)
-                      InfoRow(label: 'Lưu ý an toàn', value: p.safetyNotes!),
+                    if (p.safetyNotes != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.warning.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.health_and_safety_outlined,
+                              color: AppColors.warning,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Lưu ý an toàn',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: AppColors.warning,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    p.safetyNotes!,
+                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ],
               ),

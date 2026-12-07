@@ -3,8 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/providers.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/care.dart';
+import '../../data/models/exercise.dart';
 import '../../shared/widgets.dart';
 
 /// Các phác đồ bác sĩ giao: đang áp dụng và đã kết thúc.
@@ -13,6 +15,13 @@ class PrescriptionsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final api = ref.read(apiProvider);
+    final exercises = ref.watch(exercisesProvider).value ?? const <Exercise>[];
+    final imageUrls = <int, String>{
+      for (final e in exercises)
+        if (e.guideImageUrl != null) e.id: api.resolveUrl(e.guideImageUrl!),
+    };
+
     return Scaffold(
       appBar: AppBar(title: const Text('Phác đồ của tôi')),
       body: RefreshIndicator(
@@ -30,7 +39,8 @@ class PrescriptionsScreen extends ConsumerWidget {
                 children: const [
                   EmptyView(
                     icon: Icons.assignment_outlined,
-                    message: 'Bác sĩ chưa giao phác đồ nào.',
+                    title: 'Chưa có phác đồ',
+                    message: 'Bác sĩ chưa giao phác đồ nào cho bạn.',
                   ),
                 ],
               );
@@ -40,15 +50,25 @@ class PrescriptionsScreen extends ConsumerWidget {
             final other = list.where((p) => !p.isCurrent(now)).toList();
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
               children: [
                 if (current.isNotEmpty) ...[
-                  const SectionTitle('Đang áp dụng'),
-                  for (final p in current) _PrescriptionTile(prescription: p, today: now),
+                  SectionTitle('Đang áp dụng', subtitle: '${current.length} phác đồ'),
+                  for (final p in current)
+                    _PrescriptionTile(
+                      prescription: p,
+                      today: now,
+                      imageUrl: imageUrls[p.exerciseId],
+                    ),
                 ],
                 if (other.isNotEmpty) ...[
-                  const SectionTitle('Đã kết thúc / chưa bắt đầu'),
-                  for (final p in other) _PrescriptionTile(prescription: p, today: now),
+                  SectionTitle('Đã kết thúc / chưa bắt đầu', subtitle: '${other.length} phác đồ'),
+                  for (final p in other)
+                    _PrescriptionTile(
+                      prescription: p,
+                      today: now,
+                      imageUrl: imageUrls[p.exerciseId],
+                    ),
                 ],
               ],
             );
@@ -60,9 +80,10 @@ class PrescriptionsScreen extends ConsumerWidget {
 }
 
 class _PrescriptionTile extends StatelessWidget {
-  const _PrescriptionTile({required this.prescription, required this.today});
+  const _PrescriptionTile({required this.prescription, required this.today, this.imageUrl});
   final Prescription prescription;
   final DateTime today;
+  final String? imageUrl;
 
   /// Trạng thái hiển thị của phác đồ.
   (String, Color) _state(BuildContext context) {
@@ -71,7 +92,7 @@ class _PrescriptionTile extends StatelessWidget {
     if (!p.isActive) return ('Đã dừng', Theme.of(context).colorScheme.outline);
     if (d.isBefore(p.startDate)) return ('Sắp bắt đầu', const Color(0xFF0D9488));
     if (d.isAfter(p.endDate)) return ('Đã kết thúc', Theme.of(context).colorScheme.outline);
-    if (p.scheduledOn(today)) return ('Có lịch hôm nay', const Color(0xFF16A34A));
+    if (p.scheduledOn(today)) return ('Có lịch hôm nay', AppColors.success);
     return ('Đang áp dụng', Theme.of(context).colorScheme.primary);
   }
 
@@ -80,8 +101,9 @@ class _PrescriptionTile extends StatelessWidget {
     final p = prescription;
     final (label, color) = _state(context);
     final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         // Chỉ bài có lịch hôm nay mới gắn phác đồ được; còn lại mở để luyện tập tự do
@@ -93,23 +115,28 @@ class _PrescriptionTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CodeBadge(code: p.exerciseCode, size: 44),
+                  ExerciseThumb(code: p.exerciseCode, imageUrl: imageUrl, size: 48),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      p.exerciseName,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          p.exerciseName,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                        ),
+                        const SizedBox(height: 6),
+                        StatusBadge(label: label, color: color, compact: true),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: TextStyle(color: color, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+              const Divider(height: 1),
+              const SizedBox(height: 6),
               InfoRow(
                 label: 'Khối lượng',
                 value:
@@ -123,8 +150,13 @@ class _PrescriptionTile extends StatelessWidget {
                     '${weekdaysLabel(p.weekdays)} · ${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}',
               ),
               if (p.notes != null) InfoRow(label: 'Bác sĩ dặn', value: p.notes!),
-              if (p.isCurrent(today) && !p.scheduledOn(today))
-                Text('Hôm nay không có lịch, bạn vẫn có thể luyện tập tự do.', style: t.bodySmall),
+              if (p.isCurrent(today) && !p.scheduledOn(today)) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Hôm nay không có lịch, bạn vẫn có thể luyện tập tự do.',
+                  style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ],
             ],
           ),
         ),
