@@ -18,4 +18,5 @@ class AppConfig {
   static const double minAttemptSeconds = 3.0;
   static const double maxAttemptSeconds = 60.0;
   static const int maxVideoMb = 100;
+  static const int maxVideoSeconds = 300; // server chỉ đọc 300 giây đầu, video có thể nhiều lần tập
 }

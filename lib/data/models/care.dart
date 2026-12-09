@@ -155,6 +155,7 @@ class DailyProgress {
     required this.sessions,
     required this.validReps,
     required this.correctReps,
+    this.wrongExerciseReps = 0,
     this.averageScore,
   });
 
@@ -162,6 +163,7 @@ class DailyProgress {
   final int sessions;
   final int validReps;
   final int correctReps;
+  final int wrongExerciseReps;
   final double? averageScore;
 
   factory DailyProgress.fromJson(Map<String, dynamic> j) => DailyProgress(
@@ -169,6 +171,7 @@ class DailyProgress {
     sessions: (j['sessions'] as num).toInt(),
     validReps: (j['valid_reps'] as num).toInt(),
     correctReps: (j['correct_reps'] as num).toInt(),
+    wrongExerciseReps: (j['wrong_exercise_reps'] as num?)?.toInt() ?? 0,
     averageScore: (j['average_score'] as num?)?.toDouble(),
   );
 }
@@ -183,6 +186,8 @@ class PatientReport {
     required this.correctReps,
     required this.scheduledExercises,
     required this.completedExercises,
+    this.wrongExerciseReps = 0,
+    this.attentionSessions = 0,
     this.correctRatePercent,
     this.averageScore,
     this.adherencePercent,
@@ -197,6 +202,8 @@ class PatientReport {
   final int totalSessions;
   final int validReps;
   final int correctReps;
+  final int wrongExerciseReps; // số lần tập nhầm bài
+  final int attentionSessions; // số buổi cần bác sĩ chú ý
   final double? correctRatePercent;
   final double? averageScore;
   final int scheduledExercises; // số lượt bài có lịch trong khoảng ngày
@@ -217,6 +224,8 @@ class PatientReport {
     totalSessions: (j['total_sessions'] as num).toInt(),
     validReps: (j['valid_reps'] as num).toInt(),
     correctReps: (j['correct_reps'] as num).toInt(),
+    wrongExerciseReps: (j['wrong_exercise_reps'] as num?)?.toInt() ?? 0,
+    attentionSessions: (j['attention_sessions'] as num?)?.toInt() ?? 0,
     correctRatePercent: (j['correct_rate_percent'] as num?)?.toDouble(),
     averageScore: (j['average_score'] as num?)?.toDouble(),
     scheduledExercises: (j['scheduled_exercises'] as num).toInt(),
@@ -235,7 +244,7 @@ class PatientReport {
 /// Nhãn tiếng Việt cho các giá trị cố định của model AI.
 String bodyPartLabel(String key) => switch (key) {
   'Spine' => 'Cột sống / thân',
-  'BothArms' => 'Hai tay',
+  'BothArms' => 'Cả hai tay',
   'RightArm' => 'Tay phải',
   'LeftArm' => 'Tay trái',
   _ => key,

@@ -28,9 +28,27 @@ class PhysioApi {
           if (token != null) options.headers['Authorization'] = 'Bearer $token';
           handler.next(options);
         },
-        onError: (e, handler) {
-          final isLogin = e.requestOptions.path.endsWith('/api/auth/login');
-          if (e.response?.statusCode == 401 && !isLogin) onUnauthorized?.call();
+        onError: (e, handler) async {
+          final req = e.requestOptions;
+          if (e.response?.statusCode != 401 ||
+              _isAuthCall(req.path) ||
+              req.extra['retried'] == true) {
+            return handler.next(e);
+          }
+          // Access token hết hạn: làm mới một lần rồi gửi lại request
+          if (await _refreshOnce(req.headers['Authorization'] as String?)) {
+            try {
+              req.extra['retried'] = true;
+              if (req.data is FormData) req.data = (req.data as FormData).clone();
+              final token = await _tokens.read();
+              req.headers['Authorization'] = 'Bearer $token';
+              return handler.resolve(await _dio.fetch(req));
+            } on DioException catch (e2) {
+              return handler.next(e2);
+            }
+          }
+          // Mất mạng lúc làm mới thì giữ phiên; token đã bị xoá thì về màn đăng nhập
+          if (await _tokens.readRefresh() == null) onUnauthorized?.call();
           handler.next(e);
         },
       ),
@@ -39,6 +57,44 @@ class PhysioApi {
 
   final Dio _dio;
   final TokenStorage _tokens;
+
+  Future<bool>? _refreshing;
+
+  static bool _isAuthCall(String path) =>
+      path.endsWith('/api/auth/login') ||
+      path.endsWith('/api/auth/refresh') ||
+      path.endsWith('/api/auth/logout');
+
+  /// Gom mọi request cùng gặp 401 vào một lần gọi refresh: refresh token chỉ dùng
+  /// được một lần, gọi 2 lần với cùng token thì server thu hồi mọi phiên.
+  Future<bool> _refreshOnce(String? failedAuth) async {
+    // Request khác đã làm mới xong trong lúc request này đang chạy
+    final current = await _tokens.read();
+    if (current != null && failedAuth != null && failedAuth != 'Bearer $current') return true;
+    return _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<bool> _refresh() async {
+    final refresh = await _tokens.readRefresh();
+    if (refresh == null) return false;
+    try {
+      // Dio riêng, không qua interceptor để tránh vòng lặp
+      final plain = Dio(
+        BaseOptions(baseUrl: _dio.options.baseUrl, connectTimeout: const Duration(seconds: 10)),
+      )..httpClientAdapter = _dio.httpClientAdapter;
+      final r = await plain.post('/api/auth/refresh', data: {'refresh_token': refresh});
+      await _saveTokens(r.data as Map);
+      return true;
+    } on DioException catch (e) {
+      // 401/403: token hỏng hoặc tài khoản bị khoá, phải đăng nhập lại
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 403) await _tokens.clear();
+      return false;
+    }
+  }
+
+  Future<void> _saveTokens(Map data) =>
+      _tokens.write(data['access_token'] as String, refresh: data['refresh_token'] as String?);
 
   /// Chấm AI / upload video có thể mất vài chục giây.
   static final _slow = Options(receiveTimeout: const Duration(seconds: 90));
@@ -88,7 +144,7 @@ class PhysioApi {
       '/api/auth/login',
       data: {'username': username.trim(), 'password': password},
     );
-    await _tokens.write(r.data['access_token'] as String);
+    await _saveTokens(r.data as Map);
     try {
       final me = await _meOrThrow();
       if (!me.isPatient) {
@@ -112,7 +168,22 @@ class PhysioApi {
 
   Future<bool> hasToken() async => await _tokens.read() != null;
 
-  Future<void> logout() => _tokens.clear();
+  /// Thu hồi refresh token trên server rồi xoá token, kể cả khi mất mạng.
+  Future<void> logout() async {
+    final refresh = await _tokens.readRefresh();
+    if (refresh != null) {
+      try {
+        await _dio.post(
+          '/api/auth/logout',
+          data: {'refresh_token': refresh},
+          options: Options(receiveTimeout: const Duration(seconds: 5)),
+        );
+      } on DioException {
+        // bỏ qua: vẫn xoá token trên máy
+      }
+    }
+    await _tokens.clear();
+  }
 
   // ---------- Bài tập ----------
 

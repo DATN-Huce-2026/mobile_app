@@ -203,9 +203,10 @@ class _Body extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text(
-                'Video ${AppConfig.minAttemptSeconds.toStringAsFixed(0)}–'
-                '${AppConfig.maxAttemptSeconds.toStringAsFixed(0)} giây, tối đa ${AppConfig.maxVideoMb} MB, '
-                'thấy rõ từ đầu tới mũi chân. Video sẽ được gửi và lưu trên máy chủ để AI chấm.',
+                'Một video có thể gồm nhiều lần tập (tối đa ${AppConfig.maxVideoSeconds ~/ 60} phút, '
+                '${AppConfig.maxVideoMb} MB). Đứng yên ở tư thế ban đầu khoảng 1 giây trước lần đầu, '
+                'sau mỗi lần tập trở về tư thế đó và giữ 1 giây rồi mới làm lần tiếp. '
+                'Luôn thấy rõ từ đầu tới mũi chân. Video được lưu trên máy chủ để AI chấm.',
                 style: Theme.of(c).textTheme.bodyMedium,
               ),
             ),
@@ -233,7 +234,7 @@ class _Body extends ConsumerWidget {
     final file = await ImagePicker().pickVideo(
       source: source,
       preferredCameraDevice: CameraDevice.front,
-      maxDuration: Duration(seconds: AppConfig.maxAttemptSeconds.toInt()),
+      maxDuration: const Duration(seconds: AppConfig.maxVideoSeconds),
     );
     if (file == null || !context.mounted) return;
 
@@ -416,16 +417,14 @@ class _PrescriptionCard extends ConsumerWidget {
           ),
           InfoRow(
             label: 'Lịch tập',
-            value:
-                '${weekdaysLabel(p.weekdays)} · ${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}',
+            value: '${weekdaysLabel(p.weekdays)} · ${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}',
           ),
           if (p.notes != null) InfoRow(label: 'Bác sĩ dặn', value: p.notes!),
           const SizedBox(height: 4),
           Text(
             'Chỉ lần tập AI chấm được mới được tính vào chỉ tiêu.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSecondaryContainer.withValues(alpha: 0.8),
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSecondaryContainer.withValues(alpha: 0.8)),
           ),
         ],
       ),

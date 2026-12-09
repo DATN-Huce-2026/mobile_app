@@ -534,13 +534,17 @@ class _FeedbackBanner extends StatelessWidget {
       color = AppColors.warning;
     } else if (session.lastMessage != null) {
       text = session.lastMessage;
-      // Xanh: đúng · đỏ: sai · vàng: chưa chấm được
+      // Vàng: chưa tính · xanh: đúng · cam: sai bài · đỏ: chưa đạt
       final ai = session.lastAi;
-      color = switch (ai?.passed) {
-        true => AppColors.success.withValues(alpha: 0.9),
-        false => AppColors.danger,
-        null => ai != null ? AppColors.warning : Colors.black54,
-      };
+      color = ai == null
+          ? Colors.black54
+          : ai.skipped || ai.passed == null
+          ? AppColors.warning
+          : ai.passed == true
+          ? AppColors.success.withValues(alpha: 0.9)
+          : ai.wrongExercise
+          ? const Color(0xFFF97316)
+          : AppColors.danger;
     }
     return Column(
       children: [

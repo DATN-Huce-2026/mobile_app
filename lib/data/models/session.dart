@@ -56,6 +56,9 @@ class WorkoutSession {
     this.totalReps = 0,
     this.validReps = 0,
     this.correctReps = 0,
+    this.wrongExerciseReps = 0,
+    this.largeErrorReps = 0,
+    this.needsAttention = false,
     this.durationSeconds = 0,
     this.videoUrl,
     this.errorMessage,
@@ -77,6 +80,9 @@ class WorkoutSession {
   final int totalReps; // số lần tập đã gửi
   final int validReps; // số lần AI chấm được
   final int correctReps; // số lần đúng
+  final int wrongExerciseReps; // số lần tập nhầm bài (không tính vào validReps)
+  final int largeErrorReps; // số lần hợp lệ có lỗi nặng
+  final bool needsAttention; // nhiều lỗi nặng hoặc điểm < 50
   final double durationSeconds; // tổng thời lượng các lần tập
   final String? videoUrl;
   final String? errorMessage;
@@ -107,6 +113,9 @@ class WorkoutSession {
     totalReps: (j['total_reps'] as num?)?.toInt() ?? 0,
     validReps: (j['valid_reps'] as num?)?.toInt() ?? 0,
     correctReps: (j['correct_reps'] as num?)?.toInt() ?? 0,
+    wrongExerciseReps: (j['wrong_exercise_reps'] as num?)?.toInt() ?? 0,
+    largeErrorReps: (j['large_error_reps'] as num?)?.toInt() ?? 0,
+    needsAttention: j['needs_attention'] as bool? ?? false,
     durationSeconds: (j['duration_seconds'] as num?)?.toDouble() ?? 0,
     videoUrl: j['video_url'] as String?,
     errorMessage: j['error_message'] as String?,
@@ -136,6 +145,7 @@ class AttemptAssessment {
     this.warnings = const [],
     this.skippedReason,
     this.durationSeconds = 0,
+    this.detectedExerciseCode,
   });
 
   final int index;
@@ -145,19 +155,28 @@ class AttemptAssessment {
   final String? grade;
   final String? message; // mô tả lỗi đầy đủ (tiếng Việt)
   final String? description; // tên lỗi ngắn
-  final String? errorType; // Error1..3 / Other, tra mô tả trong Exercise.commonErrors
+  final String?
+  errorType; // Error1..3 / Other / WrongExercise, tra mô tả trong Exercise.commonErrors
   final String? bodyPart;
   final String? severity;
   final List<String> warnings;
   final String? skippedReason; // bị bỏ qua: quá ngắn, khuất khớp...
   final double durationSeconds;
+  final String? detectedExerciseCode; // bài model nhận ra, có thể khác bài được giao
 
   bool get skipped => skippedReason != null;
+
+  /// Tập nhầm sang bài khác: 0 điểm, không tính lần tập.
+  bool get wrongExercise => passed == false && errorType == 'WrongExercise';
+
+  /// Câu "Nhắc nhở nhẹ: ..." của lần tập đạt.
+  String? get gentleReminder => warnings.where((w) => w.startsWith('Nhắc nhở nhẹ')).firstOrNull;
 
   /// Câu ngắn để hiển thị.
   String get summary {
     if (skippedReason != null) return 'Chưa chấm được: $skippedReason';
     if (passed == true) return 'Đúng · ${score?.toStringAsFixed(0) ?? '-'} điểm';
+    if (wrongExercise) return description ?? 'Tập sai bài được giao';
     if (passed == false) return 'Chưa đúng: ${description ?? message ?? 'sai động tác'}';
     return warnings.isNotEmpty ? warnings.first : 'Chưa chấm được';
   }
@@ -178,6 +197,7 @@ class AttemptAssessment {
       warnings: (j['warnings'] as List?)?.cast<String>() ?? const [],
       skippedReason: j['skipped_reason'] as String?,
       durationSeconds: (j['duration_seconds'] as num?)?.toDouble() ?? 0,
+      detectedExerciseCode: j['detected_exercise_code'] as String?,
     );
   }
 }

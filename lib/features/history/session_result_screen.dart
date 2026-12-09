@@ -115,7 +115,7 @@ class _Body extends ConsumerWidget {
     // Lỗi gặp nhiều nhất theo mô tả lỗi của AI
     final errors = <String, int>{};
     for (final a in s.attempts) {
-      if (a.passed == false) {
+      if (a.passed == false && !a.wrongExercise && !a.skipped) {
         final key = a.description ?? commonErrors[a.errorType] ?? a.message ?? 'Sai động tác';
         errors[key] = (errors[key] ?? 0) + 1;
       }
@@ -269,6 +269,24 @@ class _Body extends ConsumerWidget {
             ),
           ],
         ),
+        if (s.wrongExerciseReps > 0) ...[
+          const SizedBox(height: 10),
+          _InfoBanner(
+            color: _wrongColor,
+            icon: Icons.swap_horiz_rounded,
+            title: 'Số lần nhầm động tác: ${s.wrongExerciseReps}',
+            text: 'Các lần này không được tính điểm. Xem lại hướng dẫn để tập đúng bài được giao.',
+          ),
+        ],
+        if (s.needsAttention) ...[
+          const SizedBox(height: 10),
+          const _InfoBanner(
+            color: AppColors.danger,
+            icon: Icons.medical_services_outlined,
+            title: 'Buổi tập cần bác sĩ xem lại',
+            text: 'Có nhiều lỗi nặng hoặc điểm thấp. Bạn nên liên hệ bác sĩ trước khi tập tiếp.',
+          ),
+        ],
         if (s.hasVideo) ...[const SectionTitle('Video đã gửi'), _SessionVideoCard(sessionId: s.id)],
         if (s.notes != null) ...[
           const SectionTitle('Nhận xét của bác sĩ'),
@@ -326,7 +344,7 @@ class _Body extends ConsumerWidget {
               children: [
                 for (final (i, a) in s.attempts.indexed) ...[
                   if (i > 0) const Divider(height: 1, indent: 64),
-                  _AttemptTile(a: a, commonErrors: commonErrors),
+                  _AttemptTile(a: a, commonErrors: commonErrors, exerciseId: s.exerciseId),
                 ],
               ],
             ),
@@ -357,6 +375,9 @@ class _MascotVerdict extends StatelessWidget {
     if (s.status == SessionStatus.failed) {
       return (MascotMood.sad, 'Lần này chưa chấm được. Mình quay lại rõ hơn rồi thử lại nhé!');
     }
+    if (score == null && s.wrongExerciseReps > 0) {
+      return (MascotMood.sad, 'Hình như bạn tập nhầm bài rồi. Xem lại hướng dẫn rồi thử lại nhé!');
+    }
     if (score == null) {
       return (
         MascotMood.waiting,
@@ -380,68 +401,132 @@ class _MascotVerdict extends StatelessWidget {
   }
 }
 
-/// Kết quả AI cho một lần tập: Đúng (xanh) / Chưa đúng (đỏ) / Chưa chấm được (xám).
+/// Kết quả AI cho một lần tập, xét theo thứ tự: chưa tính (vàng) → đúng (xanh) →
+/// sai bài (cam) → chưa đạt (đỏ).
 class _AttemptTile extends StatelessWidget {
-  const _AttemptTile({required this.a, this.commonErrors = const {}});
+  const _AttemptTile({required this.a, this.commonErrors = const {}, this.exerciseId});
   final AttemptAssessment a;
   final Map<String, String> commonErrors;
+  final int? exerciseId; // bài được giao, để mở video hướng dẫn khi tập sai bài
 
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final (color, icon) = switch (a.passed) {
-      true => (AppColors.success, Icons.check_circle_rounded),
-      false => (AppColors.danger, Icons.cancel_rounded),
-      null => (muted, Icons.help_outline_rounded),
-    };
-    final error = a.passed == false
-        ? (a.message ?? a.description ?? commonErrors[a.errorType] ?? 'Sai động tác')
-        : null;
+    final uncounted = a.skipped || a.passed == null;
+    final (color, icon, label) = uncounted
+        ? (AppColors.warning, Icons.help_outline_rounded, 'Chưa tính')
+        : a.passed == true
+        ? (AppColors.success, Icons.check_circle_rounded, 'Đúng')
+        : a.wrongExercise
+        ? (_wrongColor, Icons.swap_horiz_rounded, 'Sai bài')
+        : (AppColors.danger, Icons.cancel_rounded, 'Chưa đạt');
+
     final lines = <String>[
-      ?error,
-      if (a.passed == false && (a.bodyPart != null || a.severity != null))
-        [
-          if (a.bodyPart != null) bodyPartLabel(a.bodyPart!),
-          if (a.severity != null) severityLabel(a.severity!),
-        ].join(' · '),
-      if (a.skipped) a.skippedReason!,
-      // AI có thể lặp lại mô tả lỗi trong warnings
-      if (!a.skipped && a.warnings.isNotEmpty && a.warnings.first != error) a.warnings.first,
+      if (uncounted) a.skippedReason ?? a.warnings.firstOrNull ?? 'Mời bạn tập lại lần này',
+      if (a.passed == true) ?a.gentleReminder,
+      if (a.wrongExercise) a.description ?? a.message ?? 'Bạn đang tập sai bài được giao',
+      if (!uncounted && a.passed == false && !a.wrongExercise) ...[
+        a.description ?? commonErrors[a.errorType] ?? a.message ?? 'Sai động tác',
+        if (a.bodyPart != null || a.severity != null)
+          [
+            if (a.bodyPart != null) bodyPartLabel(a.bodyPart!),
+            if (a.severity != null) severityLabel(a.severity!),
+          ].join(' · '),
+      ],
     ];
-    return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: color.withValues(alpha: 0.14),
-        child: Icon(icon, color: color),
-      ),
-      title: Text(
-        'Lần ${a.index}: ${switch (a.passed) {
-          true => 'Đúng',
-          false => 'Chưa đúng',
-          null => 'Chưa chấm được',
-        }}',
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-      subtitle: lines.isEmpty ? null : Text(lines.join('\n')),
-      isThreeLine: lines.length > 1,
-      trailing: a.score == null
-          ? null
-          : Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  a.score!.toStringAsFixed(0),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: scoreColor(a.score!),
-                  ),
+    // Sai bài luôn 0 điểm, chưa tính thì không có điểm
+    final showScore = a.score != null && !uncounted && !a.wrongExercise;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          leading: CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.14),
+            child: Icon(icon, color: color),
+          ),
+          title: Text(
+            'Lần ${a.index}: $label',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: lines.isEmpty ? null : Text(lines.join('\n')),
+          isThreeLine: lines.length > 1,
+          trailing: !showScore
+              ? null
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      a.score!.toStringAsFixed(0),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: scoreColor(a.score!),
+                      ),
+                    ),
+                    if (a.grade != null)
+                      Text(a.grade!, style: TextStyle(fontSize: 11, color: muted)),
+                  ],
                 ),
-                if (a.grade != null) Text(a.grade!, style: TextStyle(fontSize: 11, color: muted)),
-              ],
+        ),
+        if (a.wrongExercise && exerciseId != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 72, bottom: 10),
+            child: TextButton(
+              onPressed: () => context.push('/exercise/$exerciseId'),
+              child: const Text('Xem hướng dẫn bài được giao'),
             ),
+          ),
+      ],
     );
   }
 }
+
+/// Thẻ thông báo có viền màu.
+class _InfoBanner extends StatelessWidget {
+  const _InfoBanner({
+    required this.color,
+    required this.icon,
+    required this.title,
+    required this.text,
+  });
+  final Color color;
+  final IconData icon;
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: color.withValues(alpha: 0.35)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: color),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(fontWeight: FontWeight.w700, color: color),
+              ),
+              const SizedBox(height: 2),
+              Text(text, style: const TextStyle(height: 1.35)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Màu cam cho lần tập sai bài.
+const _wrongColor = Color(0xFFF97316);
 
 /// Xem lại video đã upload (GET /api/sessions/{id}/video-url). Chỉ lấy link khi bấm
 /// xem vì link MinIO hết hạn sau vài phút.

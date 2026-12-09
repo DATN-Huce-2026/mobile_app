@@ -119,6 +119,8 @@ final attemptWrong = <String, dynamic>{
 };
 
 void main() {
+  group('refresh token & model v15', refreshTokenTests);
+
   (PhysioApi, FakeBackend, MemoryTokenStorage) build((int, Object?) Function(RequestOptions) h) {
     final dio = Dio(BaseOptions(baseUrl: 'http://test'));
     final fake = FakeBackend(h);
@@ -463,5 +465,105 @@ void main() {
     final s2 = await free.startSession('ELK');
     expect(fake2.requests.single.data, {'expected_exercise_code': 'ELK'});
     expect(s2.prescriptionId, isNull);
+  });
+}
+
+void refreshTokenTests() {
+  // Backend giả: access token "new" mới hợp lệ, refresh "r1" đổi được một lần.
+  (PhysioApi, FakeBackend, MemoryTokenStorage, List<int>) build() {
+    final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+    var used = false;
+    final fake = FakeBackend((req) {
+      if (req.path == '/api/auth/refresh') {
+        if (used || req.data['refresh_token'] != 'r1') return (401, {'detail': 'revoked'});
+        used = true;
+        return (200, {'access_token': 'new', 'refresh_token': 'r2', 'expires_in': 1800});
+      }
+      if (req.path == '/api/auth/logout') return (204, null);
+      return req.headers['Authorization'] == 'Bearer new'
+          ? (200, me())
+          : (401, {'detail': 'expired'});
+    });
+    dio.httpClientAdapter = fake;
+    final tokens = MemoryTokenStorage();
+    final kicked = <int>[];
+    return (PhysioApi(tokens, dio: dio, onUnauthorized: () => kicked.add(1)), fake, tokens, kicked);
+  }
+
+  test('gặp 401: tự làm mới token rồi gửi lại request', () async {
+    final (api, _, tokens, kicked) = build();
+    await tokens.write('old', refresh: 'r1');
+    expect((await api.me()).username, '0912345678');
+    expect(await tokens.read(), 'new');
+    expect(await tokens.readRefresh(), 'r2');
+    expect(kicked, isEmpty);
+  });
+
+  test('5 request cùng gặp 401: chỉ gọi refresh đúng 1 lần', () async {
+    final (api, fake, tokens, kicked) = build();
+    await tokens.write('old', refresh: 'r1');
+    final users = await Future.wait([for (var i = 0; i < 5; i++) api.me()]);
+    expect(users, hasLength(5));
+    expect(fake.requests.where((r) => r.path == '/api/auth/refresh'), hasLength(1));
+    expect(kicked, isEmpty);
+  });
+
+  test('refresh token hỏng: xoá token và về màn đăng nhập', () async {
+    final (api, _, tokens, kicked) = build();
+    await tokens.write('old', refresh: 'bad');
+    await expectLater(api.me(), throwsA(isA<ApiException>()));
+    expect(await tokens.read(), isNull);
+    expect(kicked, isNotEmpty);
+  });
+
+  test('đăng xuất: gửi refresh token lên server rồi xoá cả hai token', () async {
+    final (api, fake, tokens, _) = build();
+    await tokens.write('new', refresh: 'r1');
+    await api.logout();
+    final req = fake.requests.singleWhere((r) => r.path == '/api/auth/logout');
+    expect(req.data, {'refresh_token': 'r1'});
+    expect(await tokens.read(), isNull);
+    expect(await tokens.readRefresh(), isNull);
+  });
+
+  test('model v15: đọc lần tập sai bài và số liệu mới của buổi tập', () {
+    final s = WorkoutSession.fromJson({
+      'id': 42,
+      'mode': 'offline_video',
+      'status': 'completed',
+      'created_at': '2026-12-08T03:00:00Z',
+      'expected_exercise_code': 'SAR',
+      'score': 71.4,
+      'total_reps': 6,
+      'valid_reps': 4,
+      'correct_reps': 3,
+      'wrong_exercise_reps': 1,
+      'large_error_reps': 1,
+      'needs_attention': false,
+      'attempts': [
+        {
+          'attempt_index': 1,
+          'passed': false,
+          'score': 0,
+          'error_type': 'WrongExercise',
+          'detected_exercise_code': 'SFE',
+          'error_detail': {'description': 'Tập sai bài: cần tập SAR, nhưng đang tập SFE'},
+        },
+        {
+          'attempt_index': 2,
+          'passed': true,
+          'score': 90,
+          'warnings': ['Nhắc nhở nhẹ: giữ thẳng lưng'],
+        },
+      ],
+    });
+    expect(s.wrongExerciseReps, 1);
+    expect(s.largeErrorReps, 1);
+    expect(s.needsAttention, isFalse);
+    expect(s.attempts[0].wrongExercise, isTrue);
+    expect(s.attempts[0].detectedExerciseCode, 'SFE');
+    expect(s.attempts[0].summary, startsWith('Tập sai bài'));
+    expect(s.attempts[1].wrongExercise, isFalse);
+    expect(s.attempts[1].gentleReminder, 'Nhắc nhở nhẹ: giữ thẳng lưng');
   });
 }

@@ -187,6 +187,19 @@ class _ReportView extends StatelessWidget {
               value: pct(r.correctRatePercent),
               color: AppColors.success,
             ),
+            // Chỉ hiện khi có, tránh làm rối người tập đúng bài
+            if (r.wrongExerciseReps > 0)
+              StatTile(
+                label: 'Số lần nhầm động tác',
+                value: '${r.wrongExerciseReps}',
+                color: const Color(0xFFF97316),
+              ),
+            if (r.attentionSessions > 0)
+              StatTile(
+                label: 'Buổi cần bác sĩ xem lại',
+                value: '${r.attentionSessions}',
+                color: AppColors.danger,
+              ),
           ],
         ),
         const SectionTitle('Điểm theo ngày', subtitle: 'Chạm vào cột để xem chi tiết ngày tập'),
@@ -346,7 +359,8 @@ class _DailyChartState extends State<_DailyChart> {
                   child: Text(
                     '${fmtDate(selected.date)} · '
                     '${selected.sessions} buổi · '
-                    '${selected.correctReps}/${selected.validReps} lần đạt',
+                    '${selected.correctReps}/${selected.validReps} lần đạt'
+                    '${selected.wrongExerciseReps > 0 ? ' · ${selected.wrongExerciseReps} lần nhầm bài' : ''}',
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(fontWeight: FontWeight.w600),
                   ),
