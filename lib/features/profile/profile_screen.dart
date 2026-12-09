@@ -59,10 +59,7 @@ class ProfileScreen extends ConsumerWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      scheme.primaryContainer,
-                      scheme.primary.withValues(alpha: 0.16),
-                    ],
+                    colors: [scheme.primaryContainer, scheme.primary.withValues(alpha: 0.16)],
                   ),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: scheme.primary.withValues(alpha: 0.18)),
@@ -79,7 +76,13 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                       alignment: Alignment.center,
                       child: Text(
-                        user.fullName.trim().split(' ').last.characters.firstOrNull?.toUpperCase() ??
+                        user.fullName
+                                .trim()
+                                .split(' ')
+                                .last
+                                .characters
+                                .firstOrNull
+                                ?.toUpperCase() ??
                             '?',
                         style: TextStyle(
                           fontSize: 24,
@@ -139,10 +142,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   child: Icon(Icons.assignment_outlined, color: scheme.primary),
                 ),
-                title: const Text(
-                  'Phác đồ của tôi',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
+                title: const Text('Phác đồ của tôi', style: TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: const _PrescriptionCount(),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => context.push('/prescriptions'),
@@ -257,9 +257,8 @@ class _MedicalCard extends ConsumerWidget {
                           children: [
                             Text(
                               'Bác sĩ phụ trách',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
                             ),
                             Text(
                               p.doctorName ?? 'Chưa được phân công',
@@ -315,9 +314,8 @@ class _MedicalCard extends ConsumerWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     p.safetyNotes!,
-                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      height: 1.35,
-                                    ),
+                                    style: Theme.of(context).textTheme.bodyMedium
+                                        ?.copyWith(height: 1.35),
                                   ),
                                 ],
                               ),

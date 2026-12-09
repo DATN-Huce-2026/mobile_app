@@ -48,7 +48,8 @@ class ErrorView extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 14),
@@ -66,13 +67,7 @@ class ErrorView extends StatelessWidget {
 }
 
 class EmptyView extends StatelessWidget {
-  const EmptyView({
-    super.key,
-    required this.icon,
-    required this.message,
-    this.title,
-    this.action,
-  });
+  const EmptyView({super.key, required this.icon, required this.message, this.title, this.action});
 
   final IconData icon;
   final String? title;
@@ -102,14 +97,16 @@ class EmptyView extends StatelessWidget {
               Text(
                 title!,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ],
             const SizedBox(height: 8),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             if (action != null) ...[const SizedBox(height: 16), action!],
           ],
@@ -309,10 +306,7 @@ class CodeBadge extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            scheme.primaryContainer,
-            scheme.primary.withValues(alpha: 0.22),
-          ],
+          colors: [scheme.primaryContainer, scheme.primary.withValues(alpha: 0.22)],
         ),
         borderRadius: BorderRadius.circular(size * 0.28),
         border: Border.all(color: scheme.primary.withValues(alpha: 0.18)),
@@ -370,11 +364,7 @@ class ExerciseThumb extends StatelessWidget {
                 ),
                 child: Text(
                   code,
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    color: scheme.primary,
-                  ),
+                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: scheme.primary),
                 ),
               ),
             ),

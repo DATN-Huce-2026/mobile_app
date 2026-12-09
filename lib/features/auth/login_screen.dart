@@ -113,8 +113,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             const SizedBox(height: 16),
                             TextFormField(
                               controller: _phone,
-                              keyboardType:
-                                  TextInputType.visiblePassword, // gõ được cả số lẫn chữ
+                              keyboardType: TextInputType.visiblePassword, // gõ được cả số lẫn chữ
                               decoration: const InputDecoration(
                                 labelText: 'Số điện thoại / tên đăng nhập',
                                 prefixIcon: Icon(Icons.person_outline_rounded),
@@ -138,7 +137,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 prefixIcon: const Icon(Icons.lock_outline_rounded),
                                 suffixIcon: IconButton(
                                   icon: Icon(
-                                    _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                                    _obscure
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
                                   ),
                                   onPressed: () => setState(() => _obscure = !_obscure),
                                 ),
@@ -161,7 +162,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     Expanded(
                                       child: Text(
                                         _error!,
-                                        style: TextStyle(color: scheme.onErrorContainer, fontSize: 13),
+                                        style: TextStyle(
+                                          color: scheme.onErrorContainer,
+                                          fontSize: 13,
+                                        ),
                                       ),
                                     ),
                                   ],

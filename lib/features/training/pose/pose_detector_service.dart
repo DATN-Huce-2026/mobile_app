@@ -15,12 +15,12 @@ class PoseFrame {
 /// Bọc ML Kit Pose Detection (BlazePose 33 điểm) chạy trên thiết bị.
 class PoseDetectorService {
   PoseDetectorService()
-      : _detector = PoseDetector(
-          options: PoseDetectorOptions(
-            mode: PoseDetectionMode.stream,
-            model: PoseDetectionModel.base, // nhẹ hơn accurate, đủ 15-30 FPS
-          ),
-        );
+    : _detector = PoseDetector(
+        options: PoseDetectorOptions(
+          mode: PoseDetectionMode.stream,
+          model: PoseDetectionModel.base, // nhẹ hơn accurate, đủ 15-30 FPS
+        ),
+      );
 
   final PoseDetector _detector;
 
@@ -55,7 +55,8 @@ class PoseDetectorService {
         bytesPerRow: plane.bytesPerRow,
       ),
     );
-    final swapped = rotation == InputImageRotation.rotation90deg ||
+    final swapped =
+        rotation == InputImageRotation.rotation90deg ||
         rotation == InputImageRotation.rotation270deg;
     final upright = swapped
         ? Size(image.height.toDouble(), image.width.toDouble())
@@ -63,13 +64,10 @@ class PoseDetectorService {
 
     final poses = await _detector.processImage(input);
     if (poses.isEmpty) return PoseFrame(null, upright);
-    return PoseFrame(
-      {
-        for (final e in poses.first.landmarks.entries)
-          e.key.name: Lm(e.value.x, e.value.y, z: e.value.z, likelihood: e.value.likelihood),
-      },
-      upright,
-    );
+    return PoseFrame({
+      for (final e in poses.first.landmarks.entries)
+        e.key.name: Lm(e.value.x, e.value.y, z: e.value.z, likelihood: e.value.likelihood),
+    }, upright);
   }
 
   InputImageRotation? _rotation(CameraDescription camera, DeviceOrientation orientation) {

@@ -119,16 +119,11 @@ class SessionTile extends StatelessWidget {
                       children: [
                         Text(
                           '$time · ${s.mode.label} · ${s.correctReps}/${s.validReps} đạt',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
                         ),
                         if (s.status != SessionStatus.completed)
-                          StatusBadge(
-                            label: s.status.label,
-                            color: color,
-                            compact: true,
-                          ),
+                          StatusBadge(label: s.status.label, color: color, compact: true),
                       ],
                     ),
                   ],

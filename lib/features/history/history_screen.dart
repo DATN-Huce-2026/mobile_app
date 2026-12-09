@@ -134,9 +134,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           ],
                           if (_filter.exerciseCode != null) ...[
                             InputChip(
-                              label: Text(
-                                names[_filter.exerciseCode] ?? _filter.exerciseCode!,
-                              ),
+                              label: Text(names[_filter.exerciseCode] ?? _filter.exerciseCode!),
                               onDeleted: () => _setFilter((
                                 exerciseCode: null,
                                 mode: _filter.mode,
@@ -215,7 +213,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                         sliver: SliverToBoxAdapter(
-                          child: _Footer(page: page, filter: _filter, mutedColor: scheme.onSurfaceVariant),
+                          child: _Footer(
+                            page: page,
+                            filter: _filter,
+                            mutedColor: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
@@ -257,7 +259,8 @@ class _FilterSheetState extends State<_FilterSheet> {
                 Expanded(
                   child: Text(
                     'Lọc lịch sử tập luyện',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
                 TextButton(
@@ -305,10 +308,11 @@ class _FilterSheetState extends State<_FilterSheet> {
             ),
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: () => Navigator.pop<HistoryFilter>(
-                context,
-                (exerciseCode: _exerciseCode, mode: _mode, status: _status),
-              ),
+              onPressed: () => Navigator.pop<HistoryFilter>(context, (
+                exerciseCode: _exerciseCode,
+                mode: _mode,
+                status: _status,
+              )),
               child: const Text('Áp dụng bộ lọc'),
             ),
           ],
