@@ -5,6 +5,7 @@ App **chỉ làm những gì backend đang có**, không dùng dữ liệu mẫu
 
 - Hợp đồng API đang dùng: [docs/MOBILE_API.md](docs/MOBILE_API.md) và [docs/CARE_API.md](docs/CARE_API.md)
   (bản sao tài liệu của backend).
+- Thay đổi cần làm theo model v15 và refresh token: [docs/MOBILE_CHANGES_MODEL_V15.md](docs/MOBILE_CHANGES_MODEL_V15.md)
 - API đề xuất bổ sung (báo cáo đau, thông báo, đổi mật khẩu...): [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
   Phần lộ trình và hồ sơ trong đó backend đã làm theo cách riêng (phác đồ, hồ sơ bệnh án), xem `CARE_API.md`.
 
@@ -12,7 +13,7 @@ App **chỉ làm những gì backend đang có**, không dùng dữ liệu mẫu
 
 | Chức năng | API backend |
 |---|---|
-| Đăng nhập bằng tài khoản bác sĩ cấp (SĐT / tên đăng nhập + mật khẩu), đăng xuất | `POST /api/auth/login`, `GET /api/auth/me` |
+| Đăng nhập bằng tài khoản bác sĩ cấp (SĐT / tên đăng nhập + mật khẩu), tự làm mới phiên khi hết hạn, đăng xuất | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` |
 | Màn chờ báo rõ máy chủ tắt hay máy chủ lỗi | `GET /health` |
 | **Kế hoạch hôm nay**: bài bác sĩ giao, số lần hợp lệ / chỉ tiêu, trạng thái chưa tập / đang tập / hoàn thành | `GET /api/prescriptions/me/today` |
 | Tập theo phác đồ: buổi tập gắn `prescription_id`, chấm theo ngưỡng điểm của bác sĩ, được cộng vào kế hoạch ngày | `POST /api/sessions`, `POST /api/sessions/video` |
@@ -21,7 +22,7 @@ App **chỉ làm những gì backend đang có**, không dùng dữ liệu mẫu
 | **Tiến độ** (7 / 30 / 90 ngày): tuân thủ phác đồ, điểm trung bình, tỉ lệ đúng, điểm theo ngày, lỗi theo bộ phận / mức độ / loại | `GET /api/patients/{id}/report` |
 | Danh sách, chi tiết bài tập (mô tả, ảnh / video hướng dẫn, lỗi hay gặp); luyện tập tự do không cần phác đồ | `GET /api/exercises`, `GET /api/exercises/{id}`, `GET /api/exercises/{id}/media/{kind}` |
 | **Tập với camera AI**: nhận diện khung xương trên máy, bấm Bắt đầu / Xong cho từng lần tập, AI chấm ngay, dừng khẩn cấp | `POST /api/sessions`, `POST /api/sessions/{id}/attempts`, `POST /api/sessions/{id}/complete` |
-| **Quay video gửi chấm** (3–60 giây, ≤ 100 MB), màn kết quả tự chờ server chấm xong | `POST /api/sessions/video`, `GET /api/sessions/{id}` |
+| **Quay video gửi chấm** (nhiều lần tập trong một video, tối đa 5 phút, ≤ 100 MB), màn kết quả tự chờ server chấm xong | `POST /api/sessions/video`, `GET /api/sessions/{id}` |
 | Lịch sử buổi tập (tải dần khi cuộn, lọc theo bài, hình thức, trạng thái) | `GET /api/sessions/me` |
 | Kết quả buổi tập: điểm, số lần đạt, AI chấm từng lần (lỗi, bộ phận, mức độ), nhận xét của bác sĩ | `GET /api/sessions/{id}` |
 | Xem lại video đã gửi (link MinIO ký sẵn, hết hạn sau 15 phút) | `GET /api/sessions/{id}/video-url` |
