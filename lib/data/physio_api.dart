@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-import '../core/config/app_config.dart';
+import '../core/config/server_config.dart';
 import '../core/storage/token_storage.dart';
 import 'models/care.dart';
 import 'models/exercise.dart';
@@ -14,7 +14,7 @@ class PhysioApi {
           dio ??
           Dio(
             BaseOptions(
-              baseUrl: AppConfig.apiBaseUrl,
+              baseUrl: ServerConfig.current,
               connectTimeout: const Duration(seconds: 10),
               // Tải dữ liệu thường: mạng treo thì báo lỗi sớm
               receiveTimeout: const Duration(seconds: 20),
@@ -57,6 +57,11 @@ class PhysioApi {
 
   final Dio _dio;
   final TokenStorage _tokens;
+
+  String get baseUrl => _dio.options.baseUrl;
+
+  /// Đổi máy chủ (màn đăng nhập), áp dụng ngay cho mọi request sau.
+  set baseUrl(String url) => _dio.options.baseUrl = url;
 
   Future<bool>? _refreshing;
 
@@ -120,7 +125,7 @@ class PhysioApi {
     }
     return switch (e.type) {
       DioExceptionType.connectionTimeout || DioExceptionType.connectionError =>
-        'Không kết nối được máy chủ (${e.requestOptions.baseUrl})',
+        'Không kết nối được máy chủ. Máy chủ có thể đang tắt, hãy thử lại sau.',
       DioExceptionType.receiveTimeout || DioExceptionType.sendTimeout => 'Máy chủ phản hồi quá lâu',
       _ => 'Lỗi máy chủ (${e.response?.statusCode ?? '-'})',
     };

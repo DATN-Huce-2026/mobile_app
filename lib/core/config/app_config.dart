@@ -4,7 +4,8 @@
 class AppConfig {
   AppConfig._();
 
-  /// Địa chỉ backend FastAPI. Emulator Android: 10.0.2.2; máy thật: IP LAN của máy chạy backend.
+  /// Địa chỉ backend mặc định. Emulator: 10.0.2.2; máy thật: IP LAN hoặc máy chủ thuê.
+  /// Người dùng đổi được ở màn đăng nhập (xem ServerConfig).
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:8001',

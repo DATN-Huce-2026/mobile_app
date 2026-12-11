@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/server_config.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -41,6 +42,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  /// Đổi địa chỉ backend khi IP máy chủ thay đổi (nhấn giữ logo).
+  Future<void> _editServer() async {
+    // Không điền sẵn địa chỉ mặc định để không lộ IP máy chủ
+    final ctrl = TextEditingController(text: ServerConfig.isDefault ? '' : ServerConfig.current);
+    String? error;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Địa chỉ máy chủ'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: InputDecoration(hintText: 'https://1.2.3.4', errorText: error),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => Navigator.pop(ctx, ''),
+                child: const Text('Dùng máy chủ mặc định'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
+            FilledButton(
+              onPressed: () {
+                final url = ServerConfig.normalize(ctrl.text);
+                if (url == null) {
+                  setLocal(() => error = 'Địa chỉ không hợp lệ');
+                } else {
+                  Navigator.pop(ctx, url);
+                }
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (result == null) return;
+    await ServerConfig.save(result.isEmpty ? null : result);
+    ref.read(apiProvider).baseUrl = ServerConfig.current;
+    if (mounted) setState(() => _error = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -58,28 +111,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
-                      child: Container(
-                        width: 84,
-                        height: 84,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [AppColors.primaryDeep, AppColors.primaryLight],
-                          ),
-                          borderRadius: BorderRadius.circular(26),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.25),
-                              blurRadius: 18,
-                              offset: const Offset(0, 8),
+                      // Nhấn giữ logo để đổi máy chủ, không hiện địa chỉ trên màn hình
+                      child: GestureDetector(
+                        onLongPress: _loading ? null : _editServer,
+                        child: Container(
+                          width: 84,
+                          height: 84,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [AppColors.primaryDeep, AppColors.primaryLight],
                             ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.accessibility_new_rounded,
-                          size: 46,
-                          color: Colors.white,
+                            borderRadius: BorderRadius.circular(26),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primary.withValues(alpha: 0.25),
+                                blurRadius: 18,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.accessibility_new_rounded,
+                            size: 46,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
