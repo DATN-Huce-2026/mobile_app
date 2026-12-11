@@ -10,6 +10,7 @@ import '../../core/utils/formatters.dart';
 import '../../data/models/care.dart';
 import '../../data/models/session.dart';
 import '../../shared/mascot.dart';
+import '../../shared/review_badge.dart';
 import '../../shared/widgets.dart';
 import '../exercises/video_player_view.dart';
 
@@ -158,8 +159,8 @@ class _Body extends ConsumerWidget {
                   const SizedBox(height: 10),
                   StatusBadge(
                     label: s.passScore != null
-                        ? 'Theo phác đồ · đạt từ ${s.passScore!.toStringAsFixed(0)} điểm'
-                        : 'Theo phác đồ bác sĩ giao',
+                        ? 'Bài bác sĩ giao · đạt từ ${s.passScore!.toStringAsFixed(0)} điểm'
+                        : 'Bài bác sĩ giao',
                     color: scheme.primary,
                     icon: Icons.assignment_turned_in_outlined,
                   ),
@@ -269,6 +270,18 @@ class _Body extends ConsumerWidget {
             ),
           ],
         ),
+        if (reviewInfo(s.reviewStatus, s.reviewResult) case (final label, final c, final icon)) ...[
+          const SizedBox(height: 10),
+          _InfoBanner(
+            color: c,
+            icon: icon,
+            title: label,
+            text: s.reviewStatus == ReviewStatus.pending
+                ? 'Video đã gửi cho bác sĩ. Điểm AI ở trên chỉ để tham khảo, kết luận cuối là của bác sĩ.'
+                : 'Kết luận của bác sĩ${s.reviewedAt != null ? ' lúc ${fmtDateTime(s.reviewedAt!)}' : ''}'
+                      '. Đây là kết quả cuối, có thể khác điểm AI.',
+          ),
+        ],
         if (s.wrongExerciseReps > 0) ...[
           const SizedBox(height: 10),
           _InfoBanner(

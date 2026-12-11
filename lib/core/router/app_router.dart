@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models/session.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/splash_screen.dart';
+import '../../features/course/course_screen.dart';
 import '../../features/exercises/exercise_detail_screen.dart';
 import '../../features/history/history_screen.dart';
 import '../../features/history/session_result_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/home/main_shell.dart';
+import '../../features/notifications/notifications_screen.dart';
 import '../../features/profile/prescriptions_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/progress/progress_screen.dart';
@@ -71,6 +73,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: '/prescriptions', builder: (_, _) => const PrescriptionsScreen()),
+      GoRoute(path: '/courses', builder: (_, _) => const CoursesScreen()),
+      GoRoute(
+        path: '/course/:id',
+        builder: (_, s) => CourseDetailScreen(courseId: int.parse(s.pathParameters['id']!)),
+      ),
+      GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(
         path: '/session/:id',
         builder: (_, s) => SessionResultScreen(

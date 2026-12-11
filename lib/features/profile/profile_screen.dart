@@ -140,6 +140,24 @@ class ProfileScreen extends ConsumerWidget {
                     color: scheme.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
+                  child: Icon(Icons.event_note_outlined, color: scheme.primary),
+                ),
+                title: const Text('Khoá tập của tôi', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Lịch tập theo ngày và kết quả từng bài'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/courses'),
+              ),
+            ),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   child: Icon(Icons.assignment_outlined, color: scheme.primary),
                 ),
                 title: const Text('Phác đồ của tôi', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -338,8 +356,9 @@ class _PrescriptionCount extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final list = ref.watch(prescriptionsProvider).value;
-    if (list == null) return const Text('Bài tập bác sĩ giao');
+    final list = ref.watch(prescriptionsProvider).value?.where((p) => !p.inCourse).toList();
+    if (list == null) return const Text('Bài tập bác sĩ giao lẻ');
+    if (list.isEmpty) return const Text('Không có phác đồ lẻ');
     final current = list.where((p) => p.isCurrent(DateTime.now())).length;
     return Text('$current bài đang áp dụng · ${list.length} bài tất cả');
   }

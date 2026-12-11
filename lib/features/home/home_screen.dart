@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/care.dart';
+import '../../data/models/course.dart';
 import '../../data/models/exercise.dart';
 import '../../data/models/session.dart';
 import '../../shared/mascot.dart';
 import '../../shared/widgets.dart';
 import '../history/session_tile.dart';
+import '../notifications/notifications_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -19,6 +21,8 @@ class HomeScreen extends ConsumerWidget {
     ref.invalidate(todayPlanProvider);
     ref.invalidate(exercisesProvider);
     ref.invalidate(recentSessionsProvider);
+    ref.invalidate(currentCourseProvider);
+    ref.invalidate(unreadCountProvider);
     await ref.read(todayPlanProvider.future).catchError((_) => <PlanItem>[]);
   }
 
@@ -28,6 +32,7 @@ class HomeScreen extends ConsumerWidget {
     final plan = ref.watch(todayPlanProvider);
     final exercises = ref.watch(exercisesProvider);
     final recent = ref.watch(recentSessionsProvider);
+    final course = ref.watch(currentCourseProvider).value;
     final names = ref.watch(exerciseNamesProvider);
     final api = ref.read(apiProvider);
     final scheme = Theme.of(context).colorScheme;
@@ -64,8 +69,9 @@ class HomeScreen extends ConsumerWidget {
           ],
         ),
         actions: [
+          const NotificationBell(),
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.only(left: 4, right: 16),
             child: InkWell(
               borderRadius: BorderRadius.circular(999),
               onTap: () => context.go('/profile'),
@@ -92,11 +98,18 @@ class HomeScreen extends ConsumerWidget {
               error: (e, _) =>
                   ErrorView(message: '$e', onRetry: () => ref.invalidate(todayPlanProvider)),
               data: (items) => items.isEmpty
-                  ? const _EmptyPlanBanner()
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _EmptyPlanBanner(),
+                        if (course != null) _CourseLink(course: course),
+                      ],
+                    )
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _PlanHeroCard(items: items),
+                        if (course != null) _CourseLink(course: course),
                         SectionTitle(
                           'Kế hoạch hôm nay',
                           subtitle: '${items.length} bài tập được giao',
@@ -236,6 +249,33 @@ class _MascotCoach extends StatelessWidget {
             : () => context.push(
                 '/exercise/${next.prescription.exerciseId}?rx=${next.prescription.id}',
               ),
+      ),
+    );
+  }
+}
+
+/// Dòng ngắn dẫn tới khoá tập đang chạy.
+class _CourseLink extends StatelessWidget {
+  const _CourseLink({required this.course});
+  final Course course;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final c = course;
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: Icon(Icons.event_note_rounded, color: scheme.primary),
+        title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(
+          '${c.currentDay != null ? 'Ngày ${c.currentDay}/${c.totalDays}' : '${c.totalDays} ngày'}'
+          ' · Xong ${c.completedItems}/${c.totalItems} bài'
+          '${c.missedItems > 0 ? ' · Lỡ ${c.missedItems}' : ''}',
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => context.push('/course/${c.id}'),
       ),
     );
   }
@@ -497,10 +537,12 @@ class _PlanCard extends StatelessWidget {
                           spacing: 12,
                           runSpacing: 4,
                           children: [
-                            _MetaItem(
-                              icon: Icons.repeat_rounded,
-                              text: '${rx.sets} hiệp × ${rx.targetReps} lần',
-                            ),
+                            _MetaItem(icon: Icons.repeat_rounded, text: rx.volumeLabel),
+                            if (rx.dayIndex != null)
+                              _MetaItem(
+                                icon: Icons.event_note_outlined,
+                                text: 'Ngày ${rx.dayIndex} của khoá',
+                              ),
                             if (rx.restSeconds > 0)
                               _MetaItem(
                                 icon: Icons.timer_outlined,

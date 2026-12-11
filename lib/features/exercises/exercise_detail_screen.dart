@@ -25,7 +25,7 @@ class ExerciseDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(prescriptionId != null ? 'Bài tập theo phác đồ' : 'Chi tiết bài tập'),
+        title: Text(prescriptionId != null ? 'Bài tập được giao' : 'Chi tiết bài tập'),
       ),
       body: AsyncView<Exercise>(
         value: ref.watch(exerciseDetailProvider(exerciseId)),
@@ -84,7 +84,7 @@ class _Body extends ConsumerWidget {
                   ),
                   if (prescriptionId != null)
                     StatusBadge(
-                      label: 'Theo phác đồ',
+                      label: 'Bác sĩ giao',
                       color: scheme.secondary,
                       icon: Icons.assignment_turned_in_outlined,
                     ),
@@ -351,7 +351,7 @@ class _PrescriptionCard extends ConsumerWidget {
                       child: Text(
                         rxAsync.hasError
                             ? 'Không tải được chỉ tiêu: ${rxAsync.error}'
-                            : 'Không tìm thấy phác đồ này.',
+                            : 'Không tìm thấy bài được giao này.',
                         style: TextStyle(color: scheme.onSecondaryContainer),
                       ),
                     ),
@@ -406,8 +406,10 @@ class _PrescriptionCard extends ConsumerWidget {
           InfoRow(
             label: 'Khối lượng',
             value:
-                '${p.sets} hiệp × ${p.targetReps} lần'
-                '${p.restSeconds > 0 ? ', nghỉ ${p.restSeconds} giây giữa các hiệp' : ''}',
+                p.volumeLabel +
+                (p.restSeconds > 0 && !p.inCourse
+                    ? ', nghỉ ${p.restSeconds} giây giữa các hiệp'
+                    : ''),
           ),
           InfoRow(
             label: 'Điểm đạt',
@@ -417,7 +419,9 @@ class _PrescriptionCard extends ConsumerWidget {
           ),
           InfoRow(
             label: 'Lịch tập',
-            value: '${weekdaysLabel(p.weekdays)} · ${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}',
+            value: p.inCourse
+                ? 'Ngày ${p.dayIndex} của khoá · ${fmtDate(p.startDate)}'
+                : '${weekdaysLabel(p.weekdays)} · ${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}',
           ),
           if (p.notes != null) InfoRow(label: 'Bác sĩ dặn', value: p.notes!),
           const SizedBox(height: 4),

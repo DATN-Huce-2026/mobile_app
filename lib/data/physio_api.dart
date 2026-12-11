@@ -3,7 +3,9 @@ import 'package:dio/dio.dart';
 import '../core/config/server_config.dart';
 import '../core/storage/token_storage.dart';
 import 'models/care.dart';
+import 'models/course.dart';
 import 'models/exercise.dart';
+import 'models/notification.dart';
 import 'models/session.dart';
 import 'models/user.dart';
 
@@ -240,6 +242,52 @@ class PhysioApi {
         );
         return PatientReport.fromJson(r.data as Map<String, dynamic>);
       });
+
+  // ---------- Khoá tập ----------
+
+  /// Khoá đang tập (null: chưa có khoá nào đang chạy).
+  Future<Course?> currentCourse() => _call(() async {
+    final r = await _dio.get('/api/courses/me/current');
+    final j = r.data;
+    return j is Map<String, dynamic> ? Course.fromJson(j) : null;
+  });
+
+  /// Mọi khoá tập của bệnh nhân, mới nhất trước.
+  Future<List<Course>> courses(int patientId) => _call(() async {
+    final r = await _dio.get('/api/patients/$patientId/courses');
+    return [for (final c in (r.data as List).cast<Map<String, dynamic>>()) Course.fromJson(c)];
+  });
+
+  Future<Course> course(int id) => _call(() async {
+    final r = await _dio.get('/api/courses/$id');
+    return Course.fromJson(r.data as Map<String, dynamic>);
+  });
+
+  // ---------- Thông báo ----------
+
+  Future<List<AppNotification>> notifications({
+    bool unreadOnly = false,
+    int skip = 0,
+    int limit = 50,
+  }) => _call(() async {
+    final r = await _dio.get(
+      '/api/notifications',
+      queryParameters: {'unread_only': unreadOnly, 'skip': skip, 'limit': limit},
+    );
+    return [
+      for (final n in (r.data as List).cast<Map<String, dynamic>>()) AppNotification.fromJson(n),
+    ];
+  });
+
+  Future<int> unreadNotificationCount() => _call(() async {
+    final r = await _dio.get('/api/notifications/unread-count');
+    return ((r.data as Map)['count'] as num).toInt();
+  });
+
+  Future<void> markNotificationRead(int id) =>
+      _call(() => _dio.post('/api/notifications/$id/read'));
+
+  Future<void> markAllNotificationsRead() => _call(() => _dio.post('/api/notifications/read-all'));
 
   // ---------- Buổi tập ----------
 

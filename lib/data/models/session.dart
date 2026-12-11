@@ -39,6 +39,30 @@ extension SessionStatusX on SessionStatus {
   };
 }
 
+/// Trạng thái bác sĩ đánh giá video.
+enum ReviewStatus { pending, reviewed }
+
+/// Kết luận của bác sĩ.
+enum ReviewResult { passed, needsRetry }
+
+extension ReviewStatusX on ReviewStatus {
+  static ReviewStatus? tryParse(String? s) => switch (s) {
+    'pending' => ReviewStatus.pending,
+    'reviewed' => ReviewStatus.reviewed,
+    _ => null,
+  };
+}
+
+extension ReviewResultX on ReviewResult {
+  String get label => this == ReviewResult.passed ? 'Đạt' : 'Cần tập lại';
+
+  static ReviewResult? tryParse(String? s) => switch (s) {
+    'passed' => ReviewResult.passed,
+    'needs_retry' => ReviewResult.needsRetry,
+    _ => null,
+  };
+}
+
 /// Buổi tập (`WorkoutSessionResponse` / `WorkoutSessionDetailResponse`).
 class WorkoutSession {
   const WorkoutSession({
@@ -63,6 +87,9 @@ class WorkoutSession {
     this.videoUrl,
     this.errorMessage,
     this.notes,
+    this.reviewStatus,
+    this.reviewResult,
+    this.reviewedAt,
     this.completedAt,
     this.attempts = const [],
   });
@@ -87,6 +114,9 @@ class WorkoutSession {
   final String? videoUrl;
   final String? errorMessage;
   final String? notes; // nhận xét của bác sĩ
+  final ReviewStatus? reviewStatus; // null: không cần bác sĩ đánh giá (realtime / đang chấm)
+  final ReviewResult? reviewResult; // kết luận cuối của bác sĩ, có thể khác điểm AI
+  final DateTime? reviewedAt;
   final DateTime createdAt;
   final DateTime? completedAt;
   final List<AttemptAssessment> attempts; // chỉ có ở chi tiết buổi tập
@@ -120,6 +150,9 @@ class WorkoutSession {
     videoUrl: j['video_url'] as String?,
     errorMessage: j['error_message'] as String?,
     notes: (j['notes'] as String?)?.trim().isEmpty ?? true ? null : (j['notes'] as String).trim(),
+    reviewStatus: ReviewStatusX.tryParse(j['review_status'] as String?),
+    reviewResult: ReviewResultX.tryParse(j['review_result'] as String?),
+    reviewedAt: j['reviewed_at'] == null ? null : DateTime.parse(j['reviewed_at']).toLocal(),
     createdAt: DateTime.parse(j['created_at']).toLocal(),
     completedAt: j['completed_at'] == null ? null : DateTime.parse(j['completed_at']).toLocal(),
     attempts: [

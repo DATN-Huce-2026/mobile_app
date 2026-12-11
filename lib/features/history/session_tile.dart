@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../data/models/session.dart';
+import '../../shared/review_badge.dart';
 import '../../shared/widgets.dart';
 
 /// Một dòng buổi tập trong danh sách (trang chủ, lịch sử).
@@ -124,6 +125,8 @@ class SessionTile extends StatelessWidget {
                         ),
                         if (s.status != SessionStatus.completed)
                           StatusBadge(label: s.status.label, color: color, compact: true),
+                        if (reviewInfo(s.reviewStatus, s.reviewResult) != null)
+                          ReviewBadge(status: s.reviewStatus, result: s.reviewResult),
                       ],
                     ),
                   ],

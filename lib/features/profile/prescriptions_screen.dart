@@ -32,15 +32,21 @@ class PrescriptionsScreen extends ConsumerWidget {
         child: AsyncView<List<Prescription>>(
           value: ref.watch(prescriptionsProvider),
           onRetry: () => ref.invalidate(prescriptionsProvider),
-          data: (list) {
+          data: (all) {
+            // Bài thuộc khoá tập xem ở màn Khoá tập; ở đây chỉ còn phác đồ lẻ
+            final list = all.where((p) => !p.inCourse).toList();
             if (list.isEmpty) {
               return ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
+                children: [
                   EmptyView(
                     icon: Icons.assignment_outlined,
-                    title: 'Chưa có phác đồ',
-                    message: 'Bác sĩ chưa giao phác đồ nào cho bạn.',
+                    title: 'Chưa có phác đồ lẻ',
+                    message: 'Bài bác sĩ giao theo khoá tập nằm ở mục Khoá tập của tôi.',
+                    action: FilledButton.tonal(
+                      onPressed: () => context.pushReplacement('/courses'),
+                      child: const Text('Xem khoá tập'),
+                    ),
                   ),
                 ],
               );
@@ -140,7 +146,7 @@ class _PrescriptionTile extends StatelessWidget {
               InfoRow(
                 label: 'Khối lượng',
                 value:
-                    '${p.sets} hiệp × ${p.targetReps} lần'
+                    '${p.volumeLabel}'
                     '${p.restSeconds > 0 ? ', nghỉ ${p.restSeconds} giây' : ''}'
                     '${p.passScore != null ? ' · đạt từ ${p.passScore!.toStringAsFixed(0)} điểm' : ''}',
               ),

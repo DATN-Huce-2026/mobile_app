@@ -63,6 +63,8 @@ class Prescription {
     required this.isActive,
     this.passScore,
     this.notes,
+    this.courseId,
+    this.dayIndex,
   });
 
   final int id;
@@ -78,8 +80,15 @@ class Prescription {
   final double? passScore; // null: dùng ngưỡng mặc định của hệ thống
   final String? notes;
   final bool isActive;
+  final int? courseId; // bài thuộc khoá tập (null = phác đồ lẻ cũ)
+  final int? dayIndex; // ngày thứ mấy của khoá
 
   int get totalReps => targetReps * sets;
+
+  bool get inCourse => courseId != null;
+
+  /// Khối lượng: bài trong khoá luôn 1 hiệp nên chỉ ghi số lần.
+  String get volumeLabel => inCourse ? '$targetReps lần' : '$sets hiệp × $targetReps lần';
 
   /// Đang trong thời gian áp dụng (tính theo ngày [today]).
   bool isCurrent(DateTime today) {
@@ -105,6 +114,8 @@ class Prescription {
     passScore: (j['pass_score'] as num?)?.toDouble(),
     notes: _text(j['notes']),
     isActive: j['is_active'] as bool? ?? true,
+    courseId: (j['course_id'] as num?)?.toInt(),
+    dayIndex: (j['day_index'] as num?)?.toInt(),
   );
 }
 

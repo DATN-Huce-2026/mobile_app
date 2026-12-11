@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/models/care.dart';
+import '../data/models/course.dart';
 import '../data/models/exercise.dart';
+import '../data/models/notification.dart';
 import '../data/models/session.dart';
 import '../data/models/user.dart';
 import '../data/physio_api.dart';
@@ -97,6 +99,73 @@ final prescriptionProvider = FutureProvider.autoDispose.family<Prescription?, in
 final todayPlanProvider = FutureProvider.autoDispose<List<PlanItem>>(
   (ref) => ref.watch(apiProvider).todayPlan(),
 );
+
+/// Khoá tập đang chạy (null: không có khoá nào).
+final currentCourseProvider = FutureProvider.autoDispose<Course?>(
+  (ref) => ref.watch(apiProvider).currentCourse(),
+);
+
+/// Mọi khoá tập của tôi, mới nhất trước.
+final coursesProvider = FutureProvider.autoDispose<List<Course>>(
+  (ref) => ref.watch(apiProvider).courses(_patientId(ref)),
+);
+
+/// Chi tiết một khoá tập theo id.
+final courseProvider = FutureProvider.autoDispose.family<Course, int>(
+  (ref, id) => ref.watch(apiProvider).course(id),
+);
+
+/// Số thông báo chưa đọc (badge chuông).
+final unreadCountProvider = FutureProvider.autoDispose<int>((ref) {
+  if (ref.watch(authProvider).value == null) return 0;
+  return ref.watch(apiProvider).unreadNotificationCount();
+});
+
+/// Danh sách thông báo, mới nhất trước.
+class NotificationsController extends AsyncNotifier<List<AppNotification>> {
+  PhysioApi get _api => ref.read(apiProvider);
+
+  @override
+  Future<List<AppNotification>> build() => ref.watch(apiProvider).notifications(limit: 100);
+
+  /// Đánh dấu đã đọc ngay trên máy rồi báo server.
+  Future<void> markRead(AppNotification n) async {
+    if (n.isRead) return;
+    _replace((x) => x.id == n.id ? x.copyWith(readAt: DateTime.now()) : x);
+    try {
+      await _api.markNotificationRead(n.id);
+    } finally {
+      ref.invalidate(unreadCountProvider);
+    }
+  }
+
+  Future<void> markAllRead() async {
+    final now = DateTime.now();
+    _replace((x) => x.isRead ? x : x.copyWith(readAt: now));
+    try {
+      await _api.markAllNotificationsRead();
+    } finally {
+      ref.invalidate(unreadCountProvider);
+    }
+  }
+
+  void _replace(AppNotification Function(AppNotification) f) {
+    final list = state.value;
+    if (list != null) state = AsyncData([for (final x in list) f(x)]);
+  }
+}
+
+final notificationsProvider =
+    AsyncNotifierProvider.autoDispose<NotificationsController, List<AppNotification>>(
+      NotificationsController.new,
+    );
+
+/// Tải lại dữ liệu có thể đổi khi quay lại app (thông báo, khoá tập, kế hoạch).
+void refreshOnResume(WidgetRef ref) {
+  ref.invalidate(unreadCountProvider);
+  ref.invalidate(currentCourseProvider);
+  ref.invalidate(todayPlanProvider);
+}
 
 /// Khoảng ngày của báo cáo tiến độ.
 typedef ReportRange = ({DateTime from, DateTime to});
@@ -207,6 +276,8 @@ void invalidateSessions(WidgetRef ref) {
   // Lần tập hợp lệ được cộng vào kế hoạch ngày và báo cáo
   ref.invalidate(todayPlanProvider);
   ref.invalidate(reportProvider);
+  ref.invalidate(currentCourseProvider);
+  ref.invalidate(courseProvider);
 }
 
 /// Cài đặt riêng trên máy (không phải dữ liệu backend).

@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:physio_app/core/storage/token_storage.dart';
 import 'package:physio_app/data/models/care.dart';
+import 'package:physio_app/data/models/course.dart';
+import 'package:physio_app/data/models/notification.dart';
 import 'package:physio_app/data/models/session.dart';
 import 'package:physio_app/data/physio_api.dart';
 
@@ -565,5 +567,150 @@ void refreshTokenTests() {
     expect(s.attempts[0].summary, startsWith('Tập sai bài'));
     expect(s.attempts[1].wrongExercise, isFalse);
     expect(s.attempts[1].gentleReminder, 'Nhắc nhở nhẹ: giữ thẳng lưng');
+  });
+
+  group('khoá tập và thông báo', () {
+    (PhysioApi, FakeBackend) build((int, Object?) Function(RequestOptions) h) {
+      final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+      final fake = FakeBackend(h);
+      dio.httpClientAdapter = fake;
+      return (PhysioApi(MemoryTokenStorage(), dio: dio), fake);
+    }
+
+    final courseJson = {
+      'id': 4,
+      'patient_id': 2,
+      'doctor_id': 3,
+      'doctor_full_name': 'Nguyễn Thị B',
+      'name': 'Phục hồi gối',
+      'notes': 'Dừng lại nếu đau tăng',
+      'start_date': '2026-12-10',
+      'end_date': '2026-12-12',
+      'status': 'active',
+      'total_days': 3,
+      'current_day': 2,
+      'total_items': 4,
+      'completed_items': 1,
+      'missed_items': 1,
+      'cancelled_at': null,
+      'created_at': '2026-12-09T08:00:00Z',
+      'days': [
+        {
+          'day': 1,
+          'date': '2026-12-10',
+          'status': 'missed',
+          'items': [
+            {
+              'prescription_id': 21,
+              'exercise_id': 2,
+              'exercise_code': 'ctk',
+              'exercise_name': 'CTK - Che mặt',
+              'guide_url': null,
+              'guide_image_url': '/api/exercises/2/media/image',
+              'guide_video_url': null,
+              'target_reps': 3,
+              'pass_score': null,
+              'notes': null,
+              'status': 'missed',
+              'valid_reps': 1,
+              'sessions': [
+                {
+                  'id': 40,
+                  'status': 'completed',
+                  'score': 78.5,
+                  'valid_reps': 1,
+                  'correct_reps': 1,
+                  'needs_attention': false,
+                  'review_status': 'reviewed',
+                  'review_result': 'needs_retry',
+                  'reviewed_at': '2026-12-10T12:00:00Z',
+                  'created_at': '2026-12-10T09:00:00Z',
+                },
+              ],
+            },
+          ],
+        },
+        {'day': 2, 'date': '2026-12-11', 'status': 'not_started', 'items': []},
+      ],
+    };
+
+    test('khoá hiện tại: đọc ngày, trạng thái bài, kết luận bác sĩ; null khi không có khoá', () async {
+      var body = <String, dynamic>{...courseJson} as Object?;
+      final (api, fake) = build((_) => (200, body));
+      final c = (await api.currentCourse())!;
+      expect(fake.requests.single.path, '/api/courses/me/current');
+      expect(c.currentDay, 2);
+      expect(c.today?.date, DateTime(2026, 12, 11));
+      expect(c.progress, 0.25);
+      final item = c.days.first.items.single;
+      expect(item.exerciseCode, 'CTK');
+      expect(item.status, CourseItemStatus.missed);
+      expect(item.isTrainable, isFalse);
+      expect(item.sessions.single.reviewResult, ReviewResult.needsRetry);
+
+      body = null;
+      expect(await api.currentCourse(), isNull);
+    });
+
+    test('thông báo: đọc danh sách, route theo type, đánh dấu đã đọc', () async {
+      final (api, fake) = build(
+        (req) => switch (req.path) {
+          '/api/notifications' => (200, [
+            {
+              'id': 12,
+              'type': 'session_reviewed',
+              'title': 'Bác sĩ đã đánh giá video',
+              'body': 'Cần tập lại',
+              'data': {'session_id': 40, 'course_id': 4, 'review_result': 'needs_retry'},
+              'read_at': null,
+              'created_at': '2026-12-10T12:00:00Z',
+            },
+            {
+              'id': 13,
+              'type': 'course_assigned',
+              'title': 'Khoá mới',
+              'body': '',
+              'data': {'course_id': 4},
+              'read_at': '2026-12-10T13:00:00Z',
+              'created_at': '2026-12-10T12:30:00Z',
+            },
+          ]),
+          '/api/notifications/unread-count' => (200, {'count': 1}),
+          _ => (200, {'updated': 1}),
+        },
+      );
+      final list = await api.notifications();
+      expect(fake.requests.single.queryParameters['unread_only'], false);
+      expect(list[0].isRead, isFalse);
+      expect(list[0].route, '/session/40');
+      expect(list[1].isRead, isTrue);
+      expect(list[1].route, '/course/4');
+      expect(await api.unreadNotificationCount(), 1);
+      await api.markNotificationRead(12);
+      await api.markAllNotificationsRead();
+      expect(fake.requests.map((r) => '${r.method} ${r.path}').skip(2), [
+        'POST /api/notifications/12/read',
+        'POST /api/notifications/read-all',
+      ]);
+    });
+
+    test('buổi tập video: đọc trạng thái bác sĩ đánh giá', () {
+      final s = WorkoutSession.fromJson({
+        ...sessionJson(7),
+        'review_status': 'pending',
+        'review_result': null,
+      });
+      expect(s.reviewStatus, ReviewStatus.pending);
+      expect(s.reviewResult, isNull);
+      expect(AppNotification.fromJson({
+        'id': 1,
+        'type': 'daily_reminder',
+        'title': 't',
+        'body': 'b',
+        'data': {},
+        'read_at': null,
+        'created_at': '2026-12-10T00:00:00Z',
+      }).route, '/home');
+    });
   });
 }
